@@ -27,7 +27,10 @@ Version 0.1.0 — an early build made for personal use. Editing, export, caption
 - Preview where clips can be dragged and scaled right in the frame.
 - Hover scrub: move the mouse over the timeline and the preview shows the frame under the pointer while the playhead stays put.
 - The playhead is dragged by its handle in the ruler; near the edge the timeline scrolls on by itself.
-- Real transitions between clips: cross-dissolve, slides, zoom, blur.
+- **Transitions** as a first-class thing: 20 built-in types (dissolve, dip to black, flash, push, wipe, iris, zoom, whip pan, spin, blur, glitch, pixelate). A transition sits centred on the cut, the clips stay where they are, and it is shown on the timeline and edited in the clip properties.
+- Detach audio from a video clip (for J-cuts and L-cuts), split a clip at scene changes, freeze frame at the playhead.
+- Built-in sound effects generated on your computer: whoosh, swish, impact, riser, pop, click, ding, glitch.
+- Safe-zone overlay for vertical video (TikTok, Reels, Shorts — approximate) and a rule-of-thirds grid in the preview.
 - Markers on the ruler (the M key) that clips snap to.
 - Recording of the screen, single windows and your voice from the microphone.
 - Saving the current frame as an image — for a cover.
@@ -36,7 +39,9 @@ Version 0.1.0 — an early build made for personal use. Editing, export, caption
 - Sign in with a **Claude** or **ChatGPT** account, or use a Claude API key.
 - The AI edits the project with the same operations you do: every change shows up on the timeline and can be reverted with one button.
 - It looks at frames of the result and of the footage, finds and cuts pauses, searches the web for material and downloads it into the project.
-- It writes **elements** — animations drawn by code: titles, lower thirds, counters, charts, transitions.
+- It writes **elements** — animations drawn by code: titles, lower thirds, counters, charts.
+- **Editing know-how built in**: the AI has a reference on cuts and pacing, transitions, motion design, typography, short-form structure, sound and color, and opens the right topic before doing that kind of work.
+- **Token-saving by design**: the reference is read on demand instead of being sent with every request; the project, the library and your style notes are re-sent only when they changed; unused ChatGPT (Codex) features are switched off; the chat warns when a conversation gets expensive.
 
 **Speech and sound**
 - **Captions from speech**: the voice is recognised on your computer and captions follow it word by word, highlighting the word being spoken. The text can be edited afterwards.

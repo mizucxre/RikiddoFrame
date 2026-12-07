@@ -6,6 +6,7 @@ import type {
 } from '../types';
 import { evalKeyframes } from '../engine/ease';
 import { tx } from '../i18n';
+import { TRANSITION_TYPES, prevAdjacent } from '../engine/transitions';
 
 export const EPS = 1e-4;
 
@@ -388,7 +389,7 @@ export function addClip(p: Project, spec: AddSpec): { clip: Clip; note?: string 
   if (type === 'video' || type === 'image' || type === 'audio') {
     if (!spec.assetId) throw new Error(tx('для клипа типа {0} нужен assetId', type));
     asset = getAsset(p, String(spec.assetId));
-    if (asset.kind !== type) throw new Error(tx('медиафайл {0} — это {1}, а не {2}', asset.id, asset.kind, type));
+    if (asset.kind !== type && !(type === 'audio' && asset.kind === 'video' && asset.hasAudio)) throw new Error(tx('медиафайл {0} — это {1}, а не {2}', asset.id, asset.kind, type));
     c.assetId = asset.id;
     c.name = asset.name;
   }
@@ -489,6 +490,7 @@ export function splitClip(p: Project, id: string, at: number): Clip {
   right.duration = c.duration - off;
   right.in = c.in + off * (hasMedia(c) ? c.speed : 1);
   right.animIn = { ...c.animIn, type: 'none' };
+  delete right.transition;
   right.fadeIn = 0;
   shiftKeyframes(right, off);
 
@@ -632,6 +634,26 @@ export function applyPreset(p: Project, ids: string[], preset: Partial<Clip>): v
     }
     assignProps(p, c, set);
   }
+}
+
+/** Старые названия переходов → нынешние */
+const TRANSITION_ALIAS: Record<string, string> = { crossfade: 'dissolve', fade: 'dissolve', slideLeft: 'pushLeft', slideRight: 'pushRight', slideUp: 'pushUp', slideDown: 'pushDown', flash: 'dipWhite', whip: 'whipLeft' };
+
+/**
+ * Поставить переход между клипом и предыдущим клипом встык на той же дорожке.
+ * Клипы остаются на местах: переход стоит по центру стыка и занимает по половине длительности с каждой стороны.
+ */
+export function setTransition(p: Project, id: string, type = 'dissolve', duration = 0.5): { duration: number; prevId: string } {
+  const b = getClip(p, id);
+  if (!isVisual(b)) throw new Error(tx('переходы ставятся между видимыми клипами'));
+  const kind = TRANSITION_ALIAS[type] ?? type;
+  if (!(TRANSITION_TYPES as readonly string[]).includes(kind)) throw new Error(tx('неизвестный переход "{0}". Доступны: {1}', type, TRANSITION_TYPES.join(', ')));
+  const a = prevAdjacent(p, b);
+  if (!a) throw new Error(tx('перед клипом {0} на той же дорожке нет клипа встык — переход ставить не между чем', id));
+  const frame = 1 / p.fps;
+  const d = Math.round(Math.min(Math.max(duration, 2 * frame), 5, a.duration, b.duration) * 1000) / 1000;
+  b.transition = { type: kind, duration: d };
+  return { duration: d, prevId: a.id };
 }
 
 /** Клип, стоящий встык сразу после данного на той же дорожке */
@@ -835,7 +857,22 @@ function runOp(p: Project, op: Record<string, unknown>, lib: LibItem[]): OpResul
     case 'clear_markers':
       p.markers = [];
       return { ok: true };
+    case 'set_transition': {
+      const r = setTransition(p, String(op.id), op.type === undefined ? 'dissolve' : String(op.type), op.duration === undefined ? 0.5 : num(op.duration, 'duration'));
+      return { ok: true, id: String(op.id), note: tx('переход {0} с между {1} и {2}', r.duration, r.prevId, String(op.id)) };
+    }
+    case 'remove_transition': {
+      for (const id of (Array.isArray(op.ids) ? op.ids : [op.id]).map(String)) delete getClip(p, id).transition;
+      return { ok: true };
+    }
     case 'add_transition': {
+      // прежняя форма: id — первый клип пары
+      const next = nextAdjacent(p, getClip(p, String(op.id)));
+      if (!next) throw new Error(tx('после клипа {0} на той же дорожке нет клипа встык', String(op.id)));
+      const r = setTransition(p, next.id, op.type === undefined ? 'dissolve' : String(op.type), op.duration === undefined ? 0.5 : num(op.duration, 'duration'));
+      return { ok: true, id: next.id, note: tx('переход {0} с между {1} и {2}', r.duration, r.prevId, next.id) };
+    }
+    case 'add_transition_old': {
       const r = addTransition(p, String(op.id), op.type === undefined ? 'crossfade' : String(op.type), op.duration === undefined ? 0.5 : num(op.duration, 'duration'));
       return { ok: true, id: r.nextId, note: tx('переход {0} с; следующий клип {1} теперь на дорожке {2}', round(r.duration), r.nextId, getTrack(p, getClip(p, r.nextId).trackId).name) };
     }
@@ -886,6 +923,7 @@ function compactClip(p: Project, c: Clip): Record<string, unknown> {
   if (c.crop.l || c.crop.t || c.crop.r || c.crop.b) o.crop = c.crop;
   if (Object.keys(c.keyframes).length) o.keyframes = c.keyframes;
   if (c.effects?.length) o.effects = c.effects.map((e) => e.name);
+  if (c.transition) o.transition = c.transition;
   return o;
 }
 

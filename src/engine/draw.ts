@@ -3,6 +3,7 @@
 import type { Asset, Clip, Filters, Project, TextStyle } from '../types';
 import { clamp, ease, evalKeyframes, lerp } from './ease';
 import { DEFAULT_FILTERS, DEFAULT_TEXT } from '../state/ops';
+import { composeTransition, scratch, transitionAt, transitionHalf } from './transitions';
 
 export interface FrameSources {
   video(clip: Clip, asset: Asset, srcTime: number): CanvasImageSource | null;
@@ -91,7 +92,12 @@ export function naturalSize(p: Project, c: Clip): { w: number; h: number } {
 
 /** Положение клипа в кадре в момент t (секунды таймлайна) */
 export function clipBox(p: Project, c: Clip, t: number): Box {
-  const lt = t - c.start;
+  // во время перехода клип рисуется и за своими краями: положение берём с края,
+  // а собственные появление и уход на стыке с переходом не играют
+  const lt = Math.min(Math.max(0, t - c.start), c.duration);
+  const skipIn = Boolean(c.transition) && transitionHalf(p, c) > 0;
+  const tol = 1.5 / p.fps;
+  const skipOut = p.clips.some((n) => n.transition && n.trackId === c.trackId && n.id !== c.id && Math.abs(n.start - (c.start + c.duration)) <= tol && transitionHalf(p, n) > 0);
   const kf = c.keyframes;
   let x = evalKeyframes(kf.x, lt, c.x) * p.width;
   let y = evalKeyframes(kf.y, lt, c.y) * p.height;
@@ -117,9 +123,9 @@ export function clipBox(p: Project, c: Clip, t: number): Box {
       case 'typewriter': reveal = Math.min(reveal, k); break;
     }
   };
-  if (c.animIn.type !== 'none' && c.animIn.duration > 0 && lt < c.animIn.duration) apply(c.animIn.type, clamp(lt / c.animIn.duration));
+  if (!skipIn && c.animIn.type !== 'none' && c.animIn.duration > 0 && lt < c.animIn.duration) apply(c.animIn.type, clamp(lt / c.animIn.duration));
   const left = c.duration - lt;
-  if (c.animOut.type !== 'none' && c.animOut.duration > 0 && left < c.animOut.duration) {
+  if (!skipOut && c.animOut.type !== 'none' && c.animOut.duration > 0 && left < c.animOut.duration) {
     apply(c.animOut.type === 'typewriter' ? 'fade' : c.animOut.type, clamp(left / c.animOut.duration));
   }
 
@@ -272,19 +278,15 @@ export function drawFrame(ctx: Ctx, p: Project, t: number, src: FrameSources, op
   ctx.rect(0, 0, p.width, p.height);
   ctx.clip();
 
-  // снизу вверх: последняя видеодорожка в списке — самая нижняя
-  for (let ti = p.tracks.length - 1; ti >= 0; ti--) {
-    const track = p.tracks[ti];
-    if (track.kind !== 'video' || track.hidden) continue;
-    for (const c of p.clips) {
-      if (c.trackId !== track.id || t < c.start || t >= c.start + c.duration) continue;
+  /** Клип со всеми его свойствами — в указанный холст */
+  const paint = (ctx: Ctx, c: Clip) => {
       const box = clipBox(p, c, t);
-      if (box.opacity <= 0.001 || box.w <= 0 || box.h <= 0) continue;
+      if (box.opacity <= 0.001 || box.w <= 0 || box.h <= 0) return;
 
       if (c.effects?.length && src.layer) {
         // клип с эффектами: в кадр ложится уже обработанный слой размером с кадр
         const layer = src.layer(c, t);
-        if (layer === null) continue;
+        if (layer === null) return;
         if (layer) {
           ctx.save();
           ctx.globalAlpha = box.opacity;
@@ -295,11 +297,33 @@ export function drawFrame(ctx: Ctx, p: Project, t: number, src: FrameSources, op
             /* слой ещё не готов */
           }
           ctx.restore();
-          continue;
+          return;
         }
         // undefined — эффект сломан: показываем клип как есть
       }
       drawClip(ctx, p, c, t, box, src, opts);
+  };
+
+  // снизу вверх: последняя видеодорожка в списке — самая нижняя
+  for (let ti = p.tracks.length - 1; ti >= 0; ti--) {
+    const track = p.tracks[ti];
+    if (track.kind !== 'video' || track.hidden) continue;
+    const tr = transitionAt(p, track.id, t);
+    if (tr) {
+      // переход: оба клипа рисуются в отдельные слои и сводятся
+      const target = ctx.canvas;
+      const m = ctx.getTransform();
+      const la = scratch(0, target.width, target.height), lb = scratch(1, target.width, target.height);
+      la.ctx.setTransform(m);
+      lb.ctx.setTransform(m);
+      paint(la.ctx, tr.a);
+      paint(lb.ctx, tr.b);
+      composeTransition(ctx, tr.type, la.canvas, lb.canvas, tr.k, p.width, p.height, opts.pxScale);
+    }
+    for (const c of p.clips) {
+      if (c.trackId !== track.id || t < c.start || t >= c.start + c.duration) continue;
+      if (tr && (c.id === tr.a.id || c.id === tr.b.id)) continue;
+      paint(ctx, c);
     }
   }
   ctx.restore();

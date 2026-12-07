@@ -6,6 +6,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { TOOLS } from './tools.mjs';
 import { buildUserMessage } from './prompt.mjs';
 import { readStyle } from '../paths.mjs';
+import { readGuide } from './knowledge.mjs';
 import * as claude from './claude.mjs';
 import * as codex from './codex.mjs';
 import * as anthropicApi from './anthropic.mjs';
@@ -17,7 +18,7 @@ const TOOL_TIMEOUT = 5 * 60 * 1000;
 
 let editor = null;
 const pending = new Map();
-const conv = { provider: null, sessionId: null, abort: null };
+const conv = { provider: null, sessionId: null, abort: null, sent: null };
 
 export function setEditor(socket) {
   editor = socket;
@@ -45,6 +46,14 @@ export function onEditorMessage(msg) {
 /** Выполнить инструмент редактора: вызов уходит в интерфейс, ответ возвращается сюда */
 export function callTool(name, args) {
   if (!TOOLS.some((t) => t.name === name)) return Promise.resolve({ isError: true, content: [{ type: 'text', text: `нет инструмента ${name}` }] });
+  if (name === 'guide') {
+    // справочник читается на сервере: редактору остаётся только показать, что AI его открыл
+    const id = `g_${crypto.randomBytes(4).toString('hex')}`;
+    emit({ ev: 'tool', id, name: 'guide', input: { query: String(args?.topic ?? '') } });
+    const out = readGuide(args?.topic);
+    emit({ ev: 'tool_done', id, error: Boolean(out.isError) });
+    return Promise.resolve(out);
+  }
   if (!editor || editor.readyState !== 1) return Promise.resolve({ isError: true, content: [{ type: 'text', text: 'окно редактора закрыто — инструмент выполнить негде' }] });
   const callId = crypto.randomBytes(8).toString('hex');
   return new Promise((resolve) => {
@@ -107,6 +116,7 @@ export function reset() {
   conv.abort?.abort();
   conv.sessionId = null;
   conv.provider = null;
+  conv.sent = null;
 }
 
 export function stop() {
@@ -124,12 +134,18 @@ export function chat({ provider, model, text, context, web, port }) {
   if (conv.provider !== provider) {
     conv.provider = provider;
     conv.sessionId = null;
+    conv.sent = null;
   }
   const abort = new AbortController();
   conv.abort = abort;
   const mcpUrl = `http://127.0.0.1:${port}/mcp/${MCP_SECRET}`;
   emit({ ev: 'start' });
-  p.run({ text: buildUserMessage(text, context, readStyle()), model, sessionId: conv.sessionId, mcpUrl, web, signal: abort.signal, emit, callTool })
+  // экономия токенов: то, что AI уже получил в этом разговоре и что не менялось, повторно не отправляем
+  const now = { project: JSON.stringify(context?.project ?? null), library: JSON.stringify(context?.library ?? null), style: readStyle() };
+  const before = conv.sessionId ? conv.sent : null;
+  const lean = context ? { ...context, project: before?.project === now.project ? undefined : context.project, library: before?.library === now.library ? undefined : context.library } : context;
+  conv.sent = now;
+  p.run({ text: buildUserMessage(text, lean, before?.style === now.style ? '' : now.style), model, sessionId: conv.sessionId, mcpUrl, web, signal: abort.signal, emit, callTool })
     .then((r) => {
       if (r.sessionId) conv.sessionId = r.sessionId;
       emit({ ev: 'done', usage: r.usage, aborted: Boolean(r.aborted) });

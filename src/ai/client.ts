@@ -8,7 +8,7 @@ import { importFromUrl, libraryItemFromClips, refreshLibrary, runScript, saveLib
 import { listSources, requestCapture } from '../capture';
 import { addCaptions, clipTranscript, duckMusic, findBeats, normalizeLoudness, searchStock, type TimedWord } from '../features';
 import {
-  autoReframe, cleanNote, cleanVoice, describeStyle, dubPhrases, generateImage, loadStyle, makeShorts, removeFillers, saveStyle, saveVariant,
+  addSfx, autoReframe, cleanNote, cleanVoice, describeStyle, detachAudio, freezeFrame, splitByScenes, dubPhrases, generateImage, loadStyle, makeShorts, removeFillers, saveStyle, saveVariant,
   type CleanStrength, type ImageAspect, type ShortSpec,
 } from '../features2';
 import type { Asset, ChatMessage, ChatPart, LibItem, Project } from '../types';
@@ -72,8 +72,8 @@ function libraryIndex(lib: LibItem[]) {
     id: x.id,
     kind: x.kind,
     name: x.name,
-    about: x.description,
-    ...(x.params?.length ? { params: x.params.map((p) => `${p.key}=${JSON.stringify(p.default)}`).join(', ') } : {}),
+    about: x.description.length > 90 ? `${x.description.slice(0, 88)}…` : x.description,
+    ...(x.params?.length ? { params: x.params.map((p) => p.key).join(',') } : {}),
     ...(x.appliesTo ? { for: x.appliesTo.join('/') } : {}),
   }));
 }
@@ -142,7 +142,7 @@ export function revertTurn(id: string) {
   useStore.setState({ chat: getState().chat.map((m) => (m.id === id ? { ...m, undoDepth: 0 } : m)) });
 }
 
-const EXTERNAL_TOOLS: Record<string, string> = { WebSearch: tx('Поиск в интернете'), WebFetch: tx('Чтение страницы'), web_search: tx('Поиск в интернете'), web_fetch: tx('Чтение страницы'), Shell: tx('Команда') };
+const EXTERNAL_TOOLS: Record<string, string> = { guide: tx('Справочник монтажа'), WebSearch: tx('Поиск в интернете'), WebFetch: tx('Чтение страницы'), web_search: tx('Поиск в интернете'), web_fetch: tx('Чтение страницы'), Shell: tx('Команда') };
 
 export function initAi() {
   socket.on((msg) => {
@@ -182,7 +182,7 @@ export function initAi() {
 const OP_WORDS: Record<string, string> = {
   add_clip: tx('добавил'), update_clip: tx('изменил'), remove_clip: tx('удалил'), split_clip: tx('разрезал'), cut: tx('вырезал'), close_gaps: tx('сомкнул'),
   add_track: tx('дорожка'), update_track: tx('дорожка'), remove_track: tx('дорожка'), set_project: tx('настройки'), add_from_library: tx('из библиотеки'), apply_preset: tx('пресет'), add_marker: tx('метка'),
-  add_effect: tx('эффект'), remove_effect: tx('убрал эффект'), add_transition: tx('переход'), set_markers: tx('метки'), clear_markers: tx('метки'),
+  add_effect: tx('эффект'), remove_effect: tx('убрал эффект'), add_transition: tx('переход'), set_transition: tx('переход'), remove_transition: tx('убрал переход'), set_markers: tx('метки'), clear_markers: tx('метки'),
 };
 
 function summarizeOps(ops: { op: string }[]): string {
@@ -493,6 +493,28 @@ const tools: Record<string, (args: Record<string, unknown>) => Promise<ToolOut>>
     }
     const notes = await saveStyle(String(args.notes ?? ''));
     return { summary: notes ? tx('Запомнил стиль') : tx('Очистил заметки о стиле'), content: [text({ ok: true, saved_chars: notes.length })] };
+  },
+
+  async sfx(args) {
+    const asset = await addSfx(String(args.kind), { start: Number(args.start) || 0, volume: args.volume === undefined ? undefined : Number(args.volume) });
+    return { summary: tx('Звук: {0}', asset.name.replace(/\.wav$/, '')), content: [text({ ok: true, assetId: asset.id, duration: round(asset.duration) })] };
+  },
+
+  async video_tools(args) {
+    const id = String(args.clipId);
+    if (args.action === 'scenes') {
+      const r = await splitByScenes(id, { threshold: args.threshold as number | undefined });
+      return { summary: tx('Смены сцен: {0}', r.cuts.length), content: [text({ ok: true, cuts: r.cuts, note: r.cuts.length ? 'клип разрезан в этих точках таймлайна' : 'смен планов не найдено' })] };
+    }
+    if (args.action === 'detach_audio') {
+      const r = detachAudio([id]);
+      return { summary: tx('Отделил звук'), content: [text({ ok: true, audioClipIds: r.ids })] };
+    }
+    if (args.action === 'freeze') {
+      const r = await freezeFrame({ clipId: id, at: args.at === undefined ? undefined : Number(args.at), duration: args.duration === undefined ? undefined : Number(args.duration) });
+      return { summary: tx('Стоп-кадр {0} с', r.duration), content: [text({ ok: true, clipId: r.id, duration: r.duration })] };
+    }
+    throw new Error('action: scenes, detach_audio или freeze');
   },
 
   async variants(args) {

@@ -202,6 +202,9 @@ export async function generateImage(dir, prompt, { timeoutMs = 8 * 60 * 1000 } =
   throw Object.assign(new Error(noTool ? 'у моделей этого аккаунта ChatGPT нет встроенного генератора картинок' : `ChatGPT не вернул картинку: ${last.slice(0, 240)}`), { noTool });
 }
 
+/** Экономия токенов: без этих возможностей Codex каждый шаг запроса на несколько тысяч токенов легче */
+const LEAN = ['apps', 'plugins', 'remote_plugin', 'browser_use', 'browser_use_external', 'computer_use', 'multi_agent', 'goals', 'skill_search', 'tool_suggest', 'image_generation', 'sleep_tool', 'in_app_browser'].flatMap((f) => ['--disable', f]);
+
 export function run({ text, model, sessionId, mcpUrl, web, signal, emit }) {
   const c = findCodex();
   if (!c) return Promise.reject(new Error('Codex CLI не установлен'));
@@ -213,6 +216,7 @@ export function run({ text, model, sessionId, mcpUrl, web, signal, emit }) {
     '-c', 'mcp_servers.rikiddo.default_tools_approval_mode="approve"',
     '-c', 'mcp_servers.rikiddo.startup_timeout_sec=30',
     '-c', `web_search="${web ? 'live' : 'disabled'}"`,
+    ...LEAN,
   ];
   if (model) args.push('-m', model);
   if (sessionId) args.push('resume', sessionId);
@@ -239,7 +243,7 @@ export function run({ text, model, sessionId, mcpUrl, web, signal, emit }) {
         return;
       }
       if (ev.type === 'thread.started') nextSession = ev.thread_id;
-      else if (ev.type === 'turn.completed') usage = { input: ev.usage?.input_tokens, output: ev.usage?.output_tokens };
+      else if (ev.type === 'turn.completed') usage = { input: ev.usage?.input_tokens, output: ev.usage?.output_tokens, cached: ev.usage?.cached_input_tokens };
       else if (ev.type === 'turn.failed') failure = ev.error?.message || 'ход не удался';
       else if (ev.type === 'error') failure = ev.message || failure;
       else if (ev.type === 'item.started' || ev.type === 'item.completed') {

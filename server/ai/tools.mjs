@@ -1,27 +1,25 @@
 // Инструменты, которые получает ИИ. Исполняет их сам редактор (интерфейс),
 // сервер только передаёт вызов туда и ответ обратно.
 
-const EDIT_DESCRIPTION = `Изменить проект. ops — массив операций; применяются по порядку и атомарно: если одна не прошла, не применяется ни одна.
-Операции:
-- {op:"add_clip", type, assetId?, start?, duration?, trackId?, id?, ...свойства} — для video/image/audio нужен assetId; без start клип встаёт в конец дорожки. Текст: text:{content, ...}. Элемент: component:{name, code, params, values}. Свой id можно задать, чтобы ссылаться на клип дальше в том же пакете.
-- {op:"update_clip", id|ids, set:{...}} — любые свойства клипа. text, filters, crop и values сливаются с текущими. keyframes:{scale:null} убирает анимацию свойства.
-- {op:"remove_clip", id|ids, ripple?} — с ripple следующие клипы этой дорожки сдвигаются влево.
-- {op:"split_clip", id, at} — at в секундах таймлайна; id правой части вернётся в ответе.
-- {op:"cut", ranges:[[from,to],...], ripple?, trackIds?} — вырезать промежутки времени со всех (или указанных) дорожек. ripple по умолчанию true: остальное смыкается. Все диапазоны одного вызова задаются во времени ДО вырезания.
-- {op:"close_gaps", trackId?} — убрать пустоты на дорожке.
+const EDIT_DESCRIPTION = `Изменить проект. ops применяются по порядку и атомарно: одна не прошла — не применяется ни одна.
+- {op:"add_clip", type, assetId?, start?, duration?, trackId?, id?, ...свойства} — video/image/audio требуют assetId; без start — в конец дорожки. Текст: text:{content, ...}; элемент: component:{name, code, params, values}. Свой id — чтобы ссылаться на клип дальше в пакете.
+- {op:"update_clip", id|ids, set:{...}} — любые свойства; text, filters, crop, values сливаются с текущими; keyframes:{scale:null} снимает анимацию свойства.
+- {op:"remove_clip", id|ids, ripple?} — ripple сдвигает следующие клипы дорожки влево.
+- {op:"split_clip", id, at} — at — время таймлайна; id правой части — в ответе.
+- {op:"cut", ranges:[[from,to],...], ripple?, trackIds?} — вырезать время со всех дорожек (или trackIds); ripple=true смыкает остальное. Все ranges — во времени ДО вырезания.
+- {op:"close_gaps", trackId?} — убрать пустоты.
 - {op:"add_track", kind:"video"|"audio", name?, position?:"top"|"bottom", id?}; {op:"update_track", id, set:{name, muted, hidden, locked}}; {op:"remove_track", id}
 - {op:"set_project", width?, height?, fps?, background?, name?}
-- {op:"add_from_library", libId, start, duration?, values?, trackId?, id?} — элемент или шаблон из библиотеки.
-- {op:"apply_preset", libId, id|ids} — наложить пресет из библиотеки на клипы.
-- {op:"add_effect", id|ids, libId, values?} или {op:"add_effect", id|ids, effect:{name, code, params, values}} — добавить клипу эффект кодом; {op:"remove_effect", id|ids, index?|name?} — убрать (без index и name — все).
-- {op:"add_transition", id, type?, duration?} — настоящий переход от клипа id к следующему клипу встык на той же дорожке (crossfade, slideLeft, slideRight, slideUp, slideDown, zoomIn, zoomOut, blur). Клипы начинают перекрываться, следующий переезжает на дорожку выше; нужен запас исходника за краями клипов.
-- {op:"add_marker", t, label}; {op:"set_markers", times:[...], replace?} — метки на линейке (например, доли ритма); {op:"clear_markers"}
-В ответе — результат каждой операции (id новых клипов, куда встал клип) и ошибки кода элементов, если они падают при отрисовке.`;
+- {op:"add_from_library", libId, start, duration?, values?, trackId?, id?} — элемент или шаблон; {op:"apply_preset", libId, id|ids}
+- {op:"add_effect", id|ids, libId, values?} или {op:"add_effect", id|ids, effect:{name, code, params, values}}; {op:"remove_effect", id|ids, index?|name?} — без index и name убирает все.
+- {op:"set_transition", id, type?, duration?} — переход от предыдущего клипа встык к клипу id на той же дорожке; клипы не сдвигаются, переход по центру стыка, 0.2–1 с. type: dissolve, dipBlack, dipWhite, pushLeft, pushRight, pushUp, pushDown, wipeLeft, wipeRight, wipeUp, wipeDown, iris, zoomIn, zoomOut, whipLeft, whipRight, spin, blur, glitch, pixelate. {op:"remove_transition", id|ids}
+- Метки на линейке: {op:"add_marker", t, label}; {op:"set_markers", times:[...], replace?}; {op:"clear_markers"}
+Ответ: результат каждой операции (id новых клипов, куда встал клип) и ошибки отрисовки кода элементов.`;
 
 export const TOOLS = [
   {
     name: 'get_project',
-    description: 'Текущее состояние проекта: размеры, медиафайлы, дорожки, клипы. Состояние уже есть в каждом сообщении пользователя; вызывай, только если нужно свежее после своих правок или полные стили текста и код элементов (detail:"full").',
+    description: 'Состояние проекта. Оно уже есть в каждом сообщении — вызывай только ради свежего после своих правок или detail:"full" (полные стили текста и код элементов).',
     input_schema: {
       type: 'object',
       properties: { detail: { type: 'string', enum: ['brief', 'full'] } },
@@ -45,7 +43,7 @@ export const TOOLS = [
   },
   {
     name: 'view_frames',
-    description: 'Посмотреть готовые кадры проекта в указанные моменты времени (до 12). Возвращает картинку: один кадр или лист кадров с подписями времени. Используй, чтобы проверить вёрстку и анимацию после заметных визуальных правок.',
+    description: 'Кадры проекта в моменты times (до 12): один кадр или лист с подписями времени.',
     input_schema: {
       type: 'object',
       properties: { times: { type: 'array', items: { type: 'number' }, description: 'секунды таймлайна' } },
@@ -55,7 +53,7 @@ export const TOOLS = [
   },
   {
     name: 'view_media',
-    description: 'Посмотреть, что внутри исходного видео или картинки: лист кадров из медиафайла. times — секунды исходника; либо count — сколько кадров взять равномерно по всей длине (по умолчанию 8).',
+    description: 'Лист кадров исходника assetId: times — секунды исходника, либо count=8 кадров равномерно по длине.',
     input_schema: {
       type: 'object',
       properties: {
@@ -69,7 +67,7 @@ export const TOOLS = [
   },
   {
     name: 'detect_silence',
-    description: 'Найти паузы (тишину) в звуке. С clipId возвращает отрезки во времени таймлайна — их можно сразу передать в операцию cut. С assetId — во времени исходника. noiseDb — порог тишины (по умолчанию -35), minDuration — минимальная длина паузы в секундах (по умолчанию 0.35), padding — сколько тишины оставить с каждого края паузы, чтобы не обрезать слова (по умолчанию 0.08).',
+    description: 'Паузы в звуке: с clipId — отрезки во времени таймлайна, готовые для cut; с assetId — во времени исходника. noiseDb=-35 — порог тишины; minDuration=0.35 — минимальная пауза, с; padding=0.08 — тишина, оставляемая у каждого края, чтобы не срезать слова.',
     input_schema: {
       type: 'object',
       properties: {
@@ -84,12 +82,12 @@ export const TOOLS = [
   },
   {
     name: 'library_get',
-    description: 'Получить элемент библиотеки целиком (код, параметры, пресет) — когда нужно доработать сохранённую вещь, а не просто использовать её.',
+    description: 'Запись библиотеки целиком (код, параметры, пресет) — для доработки.',
     input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
   },
   {
     name: 'library_save',
-    description: 'Сохранить в библиотеку, чтобы потом использовать без повторной работы. Проще всего — fromClipId: kind:"component" сохранит код и параметры клипа-элемента, kind:"preset" — стиль клипа (фильтры, анимации, оформление текста), kind:"effect" — эффект клипа (effectIndex — какой по счёту, по умолчанию первый). Либо передай содержимое явно: code+params(+duration) для component, code+params для effect и script, preset для preset, clips для template (клипы с относительным start и полем layer). С id обновляет существующую запись.',
+    description: 'Сохранить в библиотеку (с id — обновить запись). Из клипа fromClipId: kind "component" — код и параметры элемента, "preset" — стиль (фильтры, анимации, оформление текста), "effect" — эффект номер effectIndex=0 (с нуля). Либо явно: component — code, params, duration; effect и script — code, params; preset — preset; template — clips (относительный start, поле layer).',
     input_schema: {
       type: 'object',
       properties: {
@@ -113,7 +111,7 @@ export const TOOLS = [
   },
   {
     name: 'download_media',
-    description: 'Скачать медиафайл из интернета в проект по прямой ссылке на картинку, видео или звук (ссылка на веб-страницу не подойдёт). Возвращает assetId — его можно сразу класть на таймлайн.',
+    description: 'Скачать в проект картинку, видео или звук по прямой ссылке на файл (не на страницу). Возвращает assetId.',
     input_schema: {
       type: 'object',
       properties: { url: { type: 'string' }, name: { type: 'string', description: 'понятное имя файла' } },
@@ -123,7 +121,7 @@ export const TOOLS = [
   },
   {
     name: 'capture_screen',
-    description: 'Запись экрана или окна. mode:"list" — список доступных окон и экранов; mode:"video" — записать duration секунд (до 120) и добавить в проект; mode:"image" — сделать снимок. source — id или часть названия из списка. Пользователь подтверждает каждую запись.',
+    description: 'Запись экрана или окна (пользователь подтверждает каждую). mode: "list" — окна и экраны; "video" — запись duration секунд (до 120) в проект; "image" — снимок. source — id или часть названия из списка.',
     input_schema: {
       type: 'object',
       properties: {
@@ -140,7 +138,7 @@ export const TOOLS = [
 TOOLS.push(
   {
     name: 'run_script',
-    description: 'Выполнить сценарий — функцию function run(project, p, u), которая смотрит на проект и возвращает массив операций (тех же, что у edit); они применяются атомарно одним шагом отмены. project — как в get_project с detail:"full", плюс поля playhead и selection. Передай libId сохранённого сценария или code. Используй для однотипной массовой правки (на каждый клип, на каждую склейку) и для новых команд, которые стоит сохранить в библиотеку (library_save kind:"script").',
+    description: 'Выполнить сценарий (libId сохранённого или code): run(project, p, u) возвращает операции edit, они применяются атомарно одним шагом отмены. project — как get_project detail:"full" плюс playhead и selection; p — params поверх значений по умолчанию. Для массовой однотипной правки и повторяемых команд (сохраняй: library_save kind:"script").',
     input_schema: {
       type: 'object',
       properties: {
@@ -153,7 +151,7 @@ TOOLS.push(
   },
   {
     name: 'speak',
-    description: 'Озвучить текст голосом и добавить запись в медиа проекта. voice: встроенные офлайн-голоса ru-dmitri, ru-irina, ru-denis, ru-ruslan, en-ryan, en-amy, en-lessac, а для других языков kk-issai, uk-tts, de-thorsten, es-davefx, fr-siwis, tr-dfki, zh-huayan (при первом использовании голос скачивается); облачные — openai:<имя> и eleven:<id>, если пользователь задал ключи. Без voice берётся голос по умолчанию. speed 0.5–2. С start запись сразу ставится на аудиодорожку с этой секунды. В ответе — assetId и длительность: по ней подгоняй длину титров и картинок.',
+    description: 'Озвучить text в медиа проекта; со start запись сразу встаёт на аудиодорожку с этой секунды. voice — офлайн (скачивается при первом использовании): ru-dmitri, ru-irina, ru-denis, ru-ruslan, en-ryan, en-amy, en-lessac, kk-issai, uk-tts, de-thorsten, es-davefx, fr-siwis, tr-dfki, zh-huayan; если пользователь задал ключи — openai:<имя>, eleven:<id>; без voice — голос по умолчанию. speed 0.5–2. Возвращает assetId и длительность — под неё подгоняй титры и видеоряд.',
     input_schema: {
       type: 'object',
       properties: {
@@ -173,7 +171,7 @@ TOOLS.push(
 TOOLS.push(
   {
     name: 'transcribe',
-    description: 'Расшифровать речь в клипе (распознавание работает на компьютере пользователя). Возвращает фразы [начало, конец, текст] во времени таймлайна — по ним можно монтировать по смыслу: вырезать оговорки и повторы операцией cut, находить нужные места, писать титры. С words:true дополнительно вернёт каждое слово со временем — когда резать нужно точно по слову. language — russian, english и т. д. (по умолчанию язык из настроек).',
+    description: 'Расшифровать речь клипа (локально): фразы [начало, конец, текст] во времени таймлайна — для монтажа по смыслу (оговорки и повторы — cut, поиск мест, титры). words:true — ещё каждое слово со временем, для резки по слову. language — russian, english и т. д.; по умолчанию из настроек.',
     input_schema: {
       type: 'object',
       properties: { clipId: { type: 'string' }, language: { type: 'string' }, words: { type: 'boolean' } },
@@ -183,7 +181,7 @@ TOOLS.push(
   },
   {
     name: 'add_captions',
-    description: 'Сделать субтитры, идущие точно за голосом (подсвечивается произносимое слово). Без clipIds — для выделенных клипов со звуком или для всей основной дорожки. values — оформление элемента «Субтитры по речи»: perLine, color, highlight, stroke, upper, size, y. Возвращает id созданных клипов; слова лежат в values.words как JSON [[t0, t1, "слово"], ...] — так можно поправить ошибки распознавания через update_clip. С phrases ([{from, to, text}, ...] во времени таймлайна) ставит субтитры с твоим текстом вместо распознанного — так делается перевод: возьми фразы из transcribe, переведи текст, время оставь.',
+    description: 'Субтитры за голосом с подсветкой произносимого слова. Без clipIds — выделенные клипы со звуком или вся основная дорожка. values — оформление элемента «Субтитры по речи»: perLine, color, highlight, stroke, upper, size, y. Возвращает id клипов; слова — в values.words, JSON [[t0, t1, "слово"], ...]: ошибки распознавания правь через update_clip. phrases (время таймлайна) — свой текст вместо распознанного; перевод — фразы из transcribe с переведённым текстом и тем же временем.',
     input_schema: {
       type: 'object',
       properties: {
@@ -197,7 +195,7 @@ TOOLS.push(
   },
   {
     name: 'audio_tools',
-    description: 'Работа со звуком. action:"beats" — найти темп и доли в музыке клипа clipId (времена на таймлайне; markers:true ставит метки на линейку, every — брать каждую N-ю долю); по долям расставляй склейки и акценты. action:"duck" — музыка тише под голос: на музыкальных клипах (ids, иначе определяются сами) появляются ключи громкости; voiceIds — клипы с речью (если не указать, речью считается всё остальное звучащее, включая звуковые эффекты — при них указывай voiceIds явно), depth — во сколько раз тише (по умолчанию 0.25), fade — плавность в секундах. action:"normalize" — выровнять громкость клипов ids (или всех) к уровню target в LUFS (по умолчанию -16). action:"clean" — убрать шум и гул из голоса: исходники клипов ids (или всей речи) заменяются копиями с чистым звуком; strength — light, medium (по умолчанию) или strong; эхо комнаты убирается лишь отчасти.',
+    description: 'action:\n- "beats" — доли музыки клипа clipId (время таймлайна); markers:true — метки на линейку, every — каждая N-я доля. На доли ставь склейки и акценты.\n- "duck" — музыка тише под голос: ключи громкости на клипах ids (без них музыка находится сама). voiceIds — клипы речи; без них речью считается всё остальное звучащее, включая звуковые эффекты, — при эффектах указывай voiceIds. depth=0.25 — множитель громкости, fade — плавность, с.\n- "normalize" — громкость клипов ids (или всех) к target=-16 LUFS.\n- "clean" — убрать шум и гул из голоса: исходники клипов ids (или всей речи) заменяются очищенными копиями; strength=medium. Эхо комнаты убирается лишь отчасти.',
     input_schema: {
       type: 'object',
       properties: {
@@ -218,7 +216,7 @@ TOOLS.push(
   },
   {
     name: 'search_stock',
-    description: 'Поиск бесплатных стоковых видео и фото (Pexels, Pixabay; работает, если пользователь задал ключ стока). Запрос лучше писать по-английски. Возвращает список с прямыми ссылками url — подходящий вариант скачивай через download_media.',
+    description: 'Бесплатные стоковые видео и фото (Pexels, Pixabay; нужен ключ стока от пользователя). query — лучше по-английски. Возвращает прямые url для download_media.',
     input_schema: {
       type: 'object',
       properties: {
@@ -235,7 +233,7 @@ TOOLS.push(
 TOOLS.push(
   {
     name: 'remove_fillers',
-    description: 'Вырезать слова-паразиты и мычание из речи («э-э», «ну», «типа», «короче», «как бы», um, uh, you know…); остальное смыкается, длинная музыка не режется. Без clipIds — выделенные клипы или вся основная дорожка. words — свой список вместо стандартного (можно фразы из двух слов). Возвращает, что вырезано; если нужно убрать конкретные слова по смыслу — вместо этого возьми transcribe с words:true и вырежи операцией cut.',
+    description: 'Вырезать слова-паразиты и мычание («э-э», «ну», «типа», «как бы», um, uh…) со смыканием; длинная музыка не режется. Без clipIds — выделенные клипы или вся основная дорожка. words — свой список вместо стандартного (можно фразы из двух слов). Конкретные слова по смыслу — transcribe words:true и cut.',
     input_schema: {
       type: 'object',
       properties: {
@@ -248,7 +246,7 @@ TOOLS.push(
   },
   {
     name: 'reframe',
-    description: 'Автокадр: перевести ролик в другой формат кадра так, чтобы человек остался в кадре. format — "9:16" (вертикальный), "16:9", "1:1" или "4:5"; без format клипы подгоняются под текущий кадр. Видео и картинки во весь кадр растягиваются на кадр, а по оси, где исходник не помещается, плавно едут за человеком (ключи x или y). Без clipIds — все клипы во весь кадр. Текст и элементы остаются на своих местах в долях кадра — после смены формата проверь их через view_frames.',
+    description: 'Автокадр: перевести ролик в format (без него — подогнать под текущий кадр), удерживая человека в кадре. Видео и картинки во весь кадр (без clipIds — все такие) заполняют кадр и по оси, где не помещаются, плавно едут за человеком (ключи x или y). Текст и элементы остаются на своих долях кадра — проверь их через view_frames.',
     input_schema: {
       type: 'object',
       properties: {
@@ -260,7 +258,7 @@ TOOLS.push(
   },
   {
     name: 'make_shorts',
-    description: 'Нарезать длинный ролик на короткие: каждый отрезок segments [{from, to, title}] (секунды таймлайна) становится ОТДЕЛЬНЫМ проектом, текущий проект не меняется. По умолчанию шортс вертикальный с автокадром (vertical:false — оставить формат) и с субтитрами по речи (captions:false — без них). Отрезки выбирай по расшифровке (transcribe): законченная мысль с цепляющим началом, 15–60 секунд, начало и конец — на границах фраз. Пользователь откроет готовые шортсы кнопками под твоим ответом.',
+    description: 'Нарезать шортсы: каждый отрезок segments (секунды таймлайна) — ОТДЕЛЬНЫЙ проект, текущий не меняется; они откроются кнопками под ответом. vertical=true — вертикаль с автокадром, captions=true — субтитры по речи. Отрезки (3–6 самых цепляющих) выбирай по transcribe: законченная мысль с цепляющим началом, 15–60 с, границы — на границах фраз.',
     input_schema: {
       type: 'object',
       properties: {
@@ -278,7 +276,7 @@ TOOLS.push(
   },
   {
     name: 'dub',
-    description: 'Дубляж: озвучить фразы phrases [{from, to, text}, ...] (время таймлайна) и поставить их на отдельную дорожку «Дубляж» точно по времени. Оригинальная речь приглушается (original — во сколько раз, по умолчанию 0.12; 0 — выключить; originalIds — клипы с оригинальной речью, то есть те, что ты расшифровывал: укажи их, чтобы не приглушить лишнее). Порядок работы: transcribe → переведи каждую фразу, сохранив её время и стараясь уложиться в ту же длину → dub. voice — голос нужного языка (как у speak: ru-*, en-*, kk-issai, uk-tts, de-thorsten, es-davefx, fr-siwis, tr-dfki, zh-huayan, openai:<имя>, eleven:<id>). Слишком длинная фраза ускоряется до 1.5×; что всё равно не влезло, вернётся в cut — сократи эти фразы и повтори для них.',
+    description: 'Дубляж: озвучить phrases (время таймлайна) на дорожку «Дубляж» точно по времени. Фразы — из transcribe, переведённые с тем же временем и по возможности той же длины. voice — голос нужного языка, как у speak. Оригинальная речь приглушается: original=0.12 — множитель громкости (0 — выключить); originalIds — расшифрованные клипы с оригинальной речью, чтобы не приглушить лишнее. Длинная фраза ускоряется до 1.5×; не влезшие вернутся в cut — сократи их и повтори.',
     input_schema: {
       type: 'object',
       properties: {
@@ -294,7 +292,7 @@ TOOLS.push(
   },
   {
     name: 'generate_image',
-    description: 'Нарисовать картинку по описанию (фон, иллюстрация, обложка, вставка) и добавить её в медиа проекта. Работает через аккаунт ChatGPT пользователя, его ключ OpenAI или бесплатный генератор, если он включён (если ничего из этого нет, вернётся ошибка с подсказкой — передай её пользователю); одна картинка — около минуты, поэтому рисуй только то, чего нет на стоках и что нельзя сделать элементом кодом. prompt — подробное описание по-английски: сюжет, стиль, свет, композиция; текст на картинке не проси. aspect — portrait, landscape или square (по умолчанию как у проекта). Со start картинка сразу встаёт на таймлайн во весь кадр на duration секунд (по умолчанию 4).',
+    description: 'Нарисовать картинку в медиа проекта (около минуты) — только то, чего нет на стоках и не сделать элементом. Нет доступного генератора — вернётся ошибка с подсказкой, передай её пользователю. prompt — подробно по-английски: сюжет, стиль, свет, композиция; текст на картинке не проси. aspect по умолчанию — как у проекта. Со start картинка сразу встаёт на таймлайн во весь кадр на duration=4 с.',
     input_schema: {
       type: 'object',
       properties: {
@@ -310,7 +308,7 @@ TOOLS.push(
   },
   {
     name: 'style_memory',
-    description: 'Память о вкусе пользователя — короткие заметки, которые приходят тебе в блоке <style> в каждом запросе всех будущих проектов. action:"save" — записать заметки целиком (notes — полный новый текст до 1500 знаков: то, что было, плюс новое; пиши коротко и по делу: шрифты, цвета, оформление субтитров, темп склеек, любимые переходы и эффекты, что пользователь не любит). action:"learn" — получить описание оформления текущего проекта, чтобы составить из него заметки. Сохраняй, когда пользователь просит запомнить или поправляет тебя по вкусу («шрифт не тот», «слишком быстро», «всегда делай так»).',
+    description: 'Заметки о вкусе пользователя; приходят в <style> во всех будущих проектах. action:"save" — notes: весь новый текст до 1500 знаков (прежнее плюс новое), коротко: шрифты, цвета, оформление субтитров, темп склеек, любимые переходы и эффекты, что пользователь не любит. action:"learn" — описание оформления текущего проекта, для заметок.',
     input_schema: {
       type: 'object',
       properties: { action: { type: 'string', enum: ['save', 'learn'] }, notes: { type: 'string' } },
@@ -320,13 +318,31 @@ TOOLS.push(
   },
   {
     name: 'variants',
-    description: 'Несколько вариантов монтажа на выбор. Порядок: внеси правки первого варианта → variants {action:"save", name, note} — вариант запомнится, а проект вернётся к состоянию на начало твоего хода; так же сделай следующие (2–3 варианта, заметно разных по идее). В конце проект останется в исходном состоянии, а под твоим ответом появятся кнопки вариантов — пользователь сам посмотрит и выберет. name — 1–3 слова, note — в чём идея варианта.',
+    description: 'Варианты монтажа на выбор (2–3, заметно разные по идее). Для каждого: внеси правки → variants {action:"save", name (1–3 слова), note (идея)} — вариант запоминается, проект возвращается к началу твоего хода. В итоге проект исходный, а пользователь выбирает вариант кнопками под ответом.',
     input_schema: {
       type: 'object',
       properties: { action: { type: 'string', enum: ['save'] }, name: { type: 'string' }, note: { type: 'string' } },
       required: ['action', 'name'],
       additionalProperties: false,
     },
+  },
+);
+
+TOOLS.push(
+  {
+    name: 'guide',
+    description: 'Справочник монтажа с числами; тему открывай один раз за разговор. cuts — склейки, ритм; transitions — выбор перехода; motion — анимация; typography — титры, субтитры, безопасные зоны; shorts — вертикальные ролики, удержание; sound — звук, музыка; color — цвет; story — структура, отбор кусков.',
+    input_schema: { type: 'object', properties: { topic: { type: 'string', enum: ['cuts', 'transitions', 'motion', 'typography', 'shorts', 'sound', 'color', 'story'] } }, required: ['topic'], additionalProperties: false },
+  },
+  {
+    name: 'sfx',
+    description: 'Звуковой эффект на аудиодорожку в момент start: whoosh — под переход, за 0.1–0.3 с до стыка; impact — удар на акцент; riser — нарастание перед моментом; swish, pop, click, ding, glitch. volume=0.8.',
+    input_schema: { type: 'object', properties: { kind: { type: 'string', enum: ['whoosh', 'swish', 'impact', 'riser', 'pop', 'click', 'ding', 'glitch'] }, start: { type: 'number' }, volume: { type: 'number' } }, required: ['kind', 'start'], additionalProperties: false },
+  },
+  {
+    name: 'video_tools',
+    description: 'Видеоклип clipId. "scenes" — разрезать по сменам планов (threshold=0.3, диапазон 0.05–0.9; меньше — чувствительнее). "detach_audio" — звук в отдельный аудиоклип, видео немое; края звука и картинки двигаются отдельно (J- и L-склейки). "freeze" — стоп-кадр в момент at на duration секунд, остальное на дорожке сдвигается.',
+    input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['scenes', 'detach_audio', 'freeze'] }, clipId: { type: 'string' }, threshold: { type: 'number' }, at: { type: 'number' }, duration: { type: 'number' } }, required: ['action', 'clipId'], additionalProperties: false },
   },
 );
 

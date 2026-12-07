@@ -3,7 +3,7 @@
 import { produce } from 'immer';
 import { api } from './api';
 import { getState, useStore, type Variant } from './state/store';
-import { addClip, addTrack, clipEnd, cutRanges, projectDuration, uid } from './state/ops';
+import { addClip, addTrack, clipEnd, cutRanges, projectDuration, snapFrame, splitClip, uid } from './state/ops';
 import { refreshProjects, registerAsset, speakText } from './actions';
 import { captionSpecsAuto, isAudible, speechClipsOf, transcribeAsset, withJob, wordsOfClip, type SttOptions, type TimedWord } from './features';
 import type { Asset, Clip, Keyframe, Project } from './types';
@@ -475,4 +475,92 @@ export function applyVariant(id: string) {
 
 export function clearVariants() {
   useStore.setState({ variants: null });
+}
+
+// ---------- звуковые эффекты ----------
+
+export const SFX_KINDS: { id: string; title: string }[] = [
+  { id: 'whoosh', title: tx('Вжух') }, { id: 'swish', title: tx('Свист') }, { id: 'impact', title: tx('Удар') }, { id: 'riser', title: tx('Нарастание') },
+  { id: 'pop', title: tx('Хлопок') }, { id: 'click', title: tx('Щелчок') }, { id: 'ding', title: tx('Дзынь') }, { id: 'glitch', title: tx('Глитч') },
+];
+
+/** Звуковой эффект: создаётся на месте и встаёт на аудиодорожку (без start — в медиа) */
+export async function addSfx(kind: string, opts: { start?: number | null; volume?: number } = {}): Promise<Asset> {
+  const p = getState().project;
+  const asset = await api<Asset>(`/api/projects/${p.id}/sfx`, { body: { kind } });
+  registerAsset(asset);
+  if (opts.start !== undefined && opts.start !== null) {
+    getState().commit((d) => void addClip(d, { type: 'audio', assetId: asset.id, start: Math.max(0, Number(opts.start) || 0), volume: clamp(opts.volume ?? 0.8, 0, 2) }));
+  }
+  return asset;
+}
+
+// ---------- работа с видеоклипом ----------
+
+/** Отделить звук: у видеоклипа звук выключается, а на аудиодорожке появляется его копия — для J- и L-склеек */
+export function detachAudio(clipIds?: string[]): { ids: string[] } {
+  const st = getState();
+  const p = st.project;
+  const wanted = clipIds?.length ? clipIds : st.selection;
+  const clips = p.clips.filter((c) => wanted.includes(c.id) && c.type === 'video' && !c.muted && assetOf(p, c)?.hasAudio);
+  if (!clips.length) throw new Error(tx('выделите видеоклип со звуком'));
+  const ids: string[] = [];
+  st.commit((d) => {
+    for (const c of clips) {
+      const live = d.clips.find((x) => x.id === c.id);
+      if (!live) continue;
+      const { clip } = addClip(d, { type: 'audio', assetId: live.assetId, start: live.start, in: live.in, duration: live.duration, speed: live.speed, volume: live.volume, fadeIn: live.fadeIn, fadeOut: live.fadeOut });
+      if (live.keyframes.volume) clip.keyframes.volume = live.keyframes.volume;
+      live.muted = true;
+      ids.push(clip.id);
+    }
+  });
+  return { ids };
+}
+
+/** Разрезать клип по сменам сцен (планов) */
+export async function splitByScenes(clipId: string, opts: { threshold?: number } = {}): Promise<{ cuts: number[] }> {
+  const p = getState().project;
+  const c = p.clips.find((x) => x.id === clipId);
+  const a = c && assetOf(p, c);
+  if (!c || !a || c.type !== 'video') throw new Error(tx('выделите видеоклип'));
+  const r = await withJob(tx('Сцены: {0}', a.name), tx('ищу смены сцен'), () => api<{ times: number[] }>(`/api/projects/${p.id}/scenes`, { body: { assetId: a.id, threshold: opts.threshold } }));
+  const frame = 1 / p.fps;
+  const cuts = r.times.map((s) => c.start + (s - c.in) / c.speed).filter((t) => t > c.start + 2 * frame && t < clipEnd(c) - 2 * frame).map(round);
+  if (!cuts.length) return { cuts: [] };
+  getState().commit((d) => {
+    let id = c.id;
+    for (const t of cuts) {
+      const live = d.clips.find((x) => x.id === id);
+      if (!live || t <= live.start + frame || t >= clipEnd(live) - frame) continue;
+      id = splitClip(d, id, t).id;
+    }
+  });
+  return { cuts };
+}
+
+/** Стоп-кадр: кадр под плейхедом замирает на duration секунд, остальное на дорожке сдвигается */
+export async function freezeFrame(opts: { clipId?: string; at?: number; duration?: number } = {}): Promise<{ id: string; duration: number }> {
+  const st = getState();
+  const p = st.project;
+  const at = snapFrame(p, opts.at ?? st.time);
+  const dur = clamp(opts.duration ?? 2, 0.1, 60);
+  const inside = (c: Clip) => c.type === 'video' && at >= c.start && at < clipEnd(c);
+  const c = (opts.clipId ? p.clips.find((x) => x.id === opts.clipId) : undefined) ?? p.clips.find((x) => st.selection.includes(x.id) && inside(x)) ?? p.clips.find(inside);
+  const a = c && assetOf(p, c);
+  if (!c || !a || !inside(c)) throw new Error(tx('поставьте плейхед на видеоклип'));
+  const still = await withJob(tx('Стоп-кадр'), tx('сохраняю кадр'), () => api<Asset>(`/api/projects/${p.id}/frame`, { body: { assetId: a.id, time: c.in + (at - c.start) * c.speed } }));
+  let id = '';
+  getState().commit((d) => {
+    if (!d.assets.some((x) => x.id === still.id)) d.assets.push(still);
+    const live = d.clips.find((x) => x.id === c.id);
+    if (!live) return;
+    const frame = 1 / d.fps;
+    if (at > live.start + frame && at < clipEnd(live) - frame) splitClip(d, live.id, at);
+    const insertAt = at > live.start + frame ? at : live.start;
+    for (const o of d.clips) if (o.trackId === live.trackId && o.start >= insertAt - 1e-4) o.start += dur;
+    const img = addClip(d, { type: 'image', assetId: still.id, start: insertAt, duration: dur, trackId: live.trackId, x: live.x, y: live.y, scale: live.scale, rotation: live.rotation, fit: live.fit, flipH: live.flipH, flipV: live.flipV, crop: { ...live.crop }, filters: { ...live.filters } }).clip;
+    id = img.id;
+  });
+  return { id, duration: dur };
 }

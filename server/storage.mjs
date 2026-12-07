@@ -4,6 +4,7 @@ import path from 'node:path';
 import { LIBRARY_DIR, PROJECTS_DIR, ensureProjectDirs, projectDir, readJson, safeId, uid, writeJson } from './paths.mjs';
 import { STARTER_LIBRARY } from './starter-library.mjs';
 import { STARTER_LIBRARY_2 } from './starter-library-2.mjs';
+import { STARTER_LIBRARY_3 } from './starter-library-3.mjs';
 
 // ---------- проекты ----------
 
@@ -49,7 +50,7 @@ function seedLibrary() {
   if (done !== null && !Array.isArray(done)) for (const f of fs.readdirSync(LIBRARY_DIR)) if (f.startsWith('lib_')) seeded.add(f.replace(/\.json$/, ''));
   const now = Date.now();
   let changed = false;
-  for (const item of [...STARTER_LIBRARY, ...STARTER_LIBRARY_2]) {
+  for (const item of [...STARTER_LIBRARY, ...STARTER_LIBRARY_2, ...STARTER_LIBRARY_3]) {
     if (seeded.has(item.id)) continue;
     writeJson(path.join(LIBRARY_DIR, `${item.id}.json`), { tags: [], uses: 0, createdAt: now, updatedAt: now, ...item });
     seeded.add(item.id);

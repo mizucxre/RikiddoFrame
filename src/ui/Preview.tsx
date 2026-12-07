@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Camera, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { Camera, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Pause, Play, Grid3x3 } from 'lucide-react';
 import { api } from '../api';
 import { saveCover } from '../features';
 import { useStore, getState } from '../state/store';
@@ -91,6 +91,13 @@ export function Preview() {
   const playing = useStore((s) => s.playing);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [guides, setGuides] = useState({ v: false, h: false });
+  // разметка поверх кадра: нет → безопасные зоны → сетка третей
+  const [overlay, setOverlay] = useState<'off' | 'safe' | 'grid'>(() => (localStorage.getItem('rikiddo.overlay') as 'off' | 'safe' | 'grid') || 'off');
+  const nextOverlay = () => {
+    const next = overlay === 'off' ? 'safe' : overlay === 'safe' ? 'grid' : 'off';
+    setOverlay(next);
+    localStorage.setItem('rikiddo.overlay', next);
+  };
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
@@ -170,6 +177,10 @@ export function Preview() {
       <div className="preview-wrap" ref={wrapRef}>
         <div className="stage" style={{ width: size.w, height: size.h }} onPointerDown={onPointerDown}>
           <canvas ref={canvasRef} style={{ width: size.w, height: size.h }} />
+          {overlay === 'safe' && (
+            <span className={`safe-zone${ph > pw ? ' vertical' : ''}`} title={ph > pw ? tx('За этой рамкой текст могут перекрыть кнопки и подписи TikTok, Reels и Shorts. Границы приблизительные') : tx('Поля 5 %: важное держите внутри рамки')} />
+          )}
+          {overlay === 'grid' && <span className="thirds" />}
           {guides.v && <span className="guide v" />}
           {guides.h && <span className="guide h" />}
           {size.w > 0 && <SelectionBox k={k} />}
@@ -188,6 +199,7 @@ export function Preview() {
         </div>
         <span className="transport-right">
           <span className="format-label">{pw}×{ph} · {fps} {tx('к/с')}</span>
+          <IconButton title={overlay === 'off' ? tx('Показать безопасные зоны') : overlay === 'safe' ? tx('Показать сетку третей') : tx('Убрать разметку')} active={overlay !== 'off'} onClick={nextOverlay}><Grid3x3 size={15} /></IconButton>
           <IconButton
             title={tx('Сохранить текущий кадр картинкой — для обложки')}
             onClick={() =>

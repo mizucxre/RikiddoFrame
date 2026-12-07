@@ -1,12 +1,14 @@
 // Блоки интерфейса для возможностей «поверх» базового монтажа:
 // стоки, субтитры по речи, работа со звуком, переходы, правка слов субтитров.
 import { useEffect, useState } from 'react';
-import { Activity, AudioLines, Blend, Captions, Crop, Film, Image as ImageIcon, ImagePlus, LoaderCircle, ScanFace, Scissors, Search, Volume1, Wind } from 'lucide-react';
+import { Activity, AudioLines, Blend, Captions, Crop, Film, Image as ImageIcon, ImagePlus, LoaderCircle, ScanFace, Scissors, Search, Volume1, Wind, Unlink, Snowflake } from 'lucide-react';
 import { api } from '../api';
 import { getState, useStore } from '../state/store';
-import { TRANSITIONS, addTransition, nextAdjacent } from '../state/ops';
+import { setTransition } from '../state/ops';
+import { TRANSITION_TYPES, prevAdjacent } from '../engine/transitions';
 import { saveSettings } from '../actions';
 import { addCaptions, duckMusic, findBeats, importStock, normalizeLoudness, retimeWords, searchStock, type StockItem, type TimedWord } from '../features';
+import { SFX_KINDS, addSfx, detachAudio, freezeFrame, splitByScenes } from '../features2';
 import { DEFAULT_FILLERS, FRAME_FORMATS, autoReframe, cleanNote, cleanVoice, generateImage, projectAspect, removeFillers, type ImageAspect } from '../features2';
 import { NumberField, Row, Section, Select, Toggle, formatDuration } from './kit';
 import type { Clip } from '../types';
@@ -232,33 +234,43 @@ export function AudioTools({ clip }: { clip: Clip }) {
 
 // ---------- переход ----------
 
-const TRANSITION_LABEL: Record<string, string> = {
-  crossfade: tx('Растворение'), slideLeft: tx('Сдвиг справа'), slideRight: tx('Сдвиг слева'), slideUp: tx('Сдвиг снизу'), slideDown: tx('Сдвиг сверху'), zoomIn: tx('Наезд'), zoomOut: tx('Отъезд'), blur: tx('Из размытия'),
+export const TRANSITION_LABEL: Record<string, string> = {
+  dissolve: tx('Растворение'), dipBlack: tx('Через чёрный'), dipWhite: tx('Вспышка'),
+  pushLeft: tx('Сдвиг влево'), pushRight: tx('Сдвиг вправо'), pushUp: tx('Сдвиг вверх'), pushDown: tx('Сдвиг вниз'),
+  wipeLeft: tx('Шторка влево'), wipeRight: tx('Шторка вправо'), wipeUp: tx('Шторка вверх'), wipeDown: tx('Шторка вниз'),
+  iris: tx('Круг'), zoomIn: tx('Наезд'), zoomOut: tx('Отъезд'), whipLeft: tx('Рывок влево'), whipRight: tx('Рывок вправо'),
+  spin: tx('Вращение'), blur: tx('Через размытие'), glitch: tx('Глитч'), pixelate: tx('Пиксели'),
 };
 
+/** Переход от предыдущего клипа к этому: стоит по центру стыка, клипы остаются на местах */
 export function TransitionBox({ clip }: { clip: Clip }) {
   const project = useStore((s) => s.project);
-  const [type, setType] = useState('crossfade');
-  const [duration, setDuration] = useState(0.5);
-  if (!nextAdjacent(project, clip)) return null;
+  const prev = prevAdjacent(project, clip);
+  if (!prev) return null;
+  const cur = clip.transition;
+  const apply = (type: string, duration: number) => {
+    try {
+      getState().commit((d) => void setTransition(d, clip.id, type, duration));
+    } catch (e) {
+      fail(e);
+    }
+  };
   return (
-    <Section title={tx('Переход к следующему клипу')} defaultOpen={false}>
-      <p className="hint">{tx('Клипы начнут перекрываться: следующий появится поверх этого. Нужен запас исходника за краями клипов.')}</p>
-      <Row label={tx('Вид')}><Select value={type} options={Object.keys(TRANSITIONS).map((t) => ({ value: t, label: TRANSITION_LABEL[t] ?? t }))} onChange={setType} /></Row>
-      <Row label={tx('Длительность')}><NumberField value={duration} onChange={setDuration} min={0.1} max={5} step={0.1} suffix={tx('с')} /></Row>
-      <button
-        type="button"
-        className="btn wide"
-        onClick={() => {
-          try {
-            getState().commit((d) => void addTransition(d, clip.id, type, duration));
-          } catch (e) {
-            fail(e);
-          }
-        }}
-      >
-        <Blend size={15} /> {tx('Поставить переход')}
-      </button>
+    <Section title={tx('Переход в начале клипа')} defaultOpen={Boolean(cur)}>
+      <p className="hint">{tx('Переход от предыдущего клипа к этому. Стоит по центру стыка: клипы не сдвигаются, а доигрывают за свой край.')}</p>
+      <div className="transition-grid">
+        {TRANSITION_TYPES.map((t) => (
+          <button key={t} type="button" className={`chip${cur?.type === t ? ' on' : ''}`} onClick={() => apply(t, cur?.duration ?? 0.5)}>{TRANSITION_LABEL[t] ?? t}</button>
+        ))}
+      </div>
+      {cur && (
+        <>
+          <Row label={tx('Длительность')}><NumberField value={cur.duration} onChange={(v) => apply(cur.type, v)} min={0.1} max={5} step={0.1} suffix={tx('с')} /></Row>
+          <button type="button" className="btn wide" onClick={() => getState().commit((d) => void delete d.clips.find((x) => x.id === clip.id)?.transition)}>
+            <Blend size={15} /> {tx('Убрать переход')}
+          </button>
+        </>
+      )}
     </Section>
   );
 }
@@ -415,5 +427,66 @@ export function ReframeButton({ clip }: { clip: Clip }) {
     <button type="button" className="btn wide" disabled={busy} title={tx('Клип заполнит кадр и будет плавно ехать за человеком')} onClick={() => void run()}>
       {busy ? <><LoaderCircle size={15} className="spin" /> {tx('Ищу человека в кадре…')}</> : <><ScanFace size={15} /> {tx('Автокадр: держать человека в кадре')}</>}
     </button>
+  );
+}
+
+// ---------- действия с видеоклипом ----------
+
+export function VideoTools({ clip, hasAudio }: { clip: Clip; hasAudio: boolean }) {
+  const [busy, setBusy] = useState('');
+  const run = async (name: string, fn: () => Promise<string> | string) => {
+    setBusy(name);
+    try {
+      getState().toast(await fn(), 'ok');
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <Section title={tx('Действия с видео')} defaultOpen={false}>
+      <div className="tool-buttons">
+        {hasAudio && !clip.muted && (
+          <button type="button" className="btn" disabled={Boolean(busy)} title={tx('Звук переедет отдельным клипом на аудиодорожку: его края можно двигать независимо от картинки (J- и L-склейки)')} onClick={() => void run('detach', () => { detachAudio([clip.id]); return tx('Звук отделён на аудиодорожку'); })}>
+            <Unlink size={14} /> {tx('Отделить звук')}
+          </button>
+        )}
+        <button type="button" className="btn" disabled={Boolean(busy)} title={tx('Найти в клипе смены планов и разрезать по ним')} onClick={() => void run('scenes', async () => { const r = await splitByScenes(clip.id); return r.cuts.length ? tx('Разрезано по сменам сцен: {0}', r.cuts.length) : tx('Смен сцен в клипе не нашлось'); })}>
+          {busy === 'scenes' ? <LoaderCircle size={14} className="spin" /> : <Scissors size={14} />} {tx('Разрезать по сменам сцен')}
+        </button>
+        <button type="button" className="btn" disabled={Boolean(busy)} title={tx('Кадр под плейхедом замрёт на 2 секунды; длительность потом меняется как у обычного клипа')} onClick={() => void run('freeze', async () => { const r = await freezeFrame({ clipId: clip.id }); return tx('Стоп-кадр {0} с', r.duration); })}>
+          {busy === 'freeze' ? <LoaderCircle size={14} className="spin" /> : <Snowflake size={14} />} {tx('Стоп-кадр на плейхеде')}
+        </button>
+      </div>
+    </Section>
+  );
+}
+
+// ---------- звуковые эффекты ----------
+
+export function SfxPanel() {
+  const [busy, setBusy] = useState('');
+  const add = async (kind: string) => {
+    setBusy(kind);
+    try {
+      await addSfx(kind, { start: getState().time });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <div className="stock">
+      <p className="hint">{tx('Звук встаёт на аудиодорожку в точке плейхеда. Эффекты создаются на вашем компьютере — без скачивания.')}</p>
+      <div className="sfx-grid">
+        {SFX_KINDS.map((s) => (
+          <button key={s.id} type="button" className="btn" disabled={Boolean(busy)} onClick={() => void add(s.id)}>
+            {busy === s.id ? <LoaderCircle size={14} className="spin" /> : <AudioLines size={14} />} {s.title}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

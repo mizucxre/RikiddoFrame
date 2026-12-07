@@ -4,6 +4,7 @@ import { useStore } from '../state/store';
 import { projectDuration } from '../state/ops';
 import { clipBox, clipGain, drawClip, drawFrame, type FrameSources } from './draw';
 import { componentHost } from './sandbox';
+import { clipWindow } from './transitions';
 
 interface MediaEntry {
   el: HTMLVideoElement | HTMLAudioElement;
@@ -380,8 +381,9 @@ export class Engine {
     const alive = new Set<string>();
     for (const c of p.clips) {
       if (c.type !== 'video' && c.type !== 'audio') continue;
-      const end = c.start + c.duration;
-      if (t >= end || t < c.start - (playing ? PRELOAD_AHEAD : 0)) continue;
+      // видео нужно и за краями клипа, пока идёт переход
+      const [from, end] = c.type === 'video' ? clipWindow(p, c) : [c.start, c.start + c.duration];
+      if (t >= end || t < from - (playing ? PRELOAD_AHEAD : 0)) continue;
       const a = p.assets.find((x) => x.id === c.assetId);
       if (!a) continue;
       alive.add(c.id);
@@ -392,9 +394,11 @@ export class Engine {
       }
       if (!m) m = this.createMedia(c, a);
       const el = m.el;
-      const active = t >= c.start;
-      const srcT = c.in + Math.max(0, t - c.start) * c.speed;
-      this.setGain(m, active && (a.hasAudio || c.type === 'audio') ? clipGain(p, c, t) : 0);
+      const active = t >= from;
+      const srcT = Math.max(0, c.in + Math.max(from - c.start, t - c.start) * c.speed);
+      // звук — только в собственных границах клипа: переход касается картинки
+      const audible = t >= c.start && t < c.start + c.duration;
+      this.setGain(m, audible && (a.hasAudio || c.type === 'audio') ? clipGain(p, c, t) : 0);
 
       if (playing && active) {
         if (el.playbackRate !== c.speed) el.playbackRate = c.speed;

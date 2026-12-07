@@ -141,6 +141,9 @@ export interface Clip {
   animOut: Anim;
   keyframes: Partial<Record<KfProp, Keyframe[]>>;
 
+  /** Переход от предыдущего клипа встык на той же дорожке к этому: стоит по центру стыка */
+  transition?: { type: string; duration: number };
+
   text?: TextStyle;
   component?: ComponentDef;
   /** Эффекты кодом: function effect(ctx, src, t, p, W, H, dur, u). Применяются по порядку. */
@@ -230,6 +233,6 @@ export interface ChatMessage {
   undoDepth?: number;
   /** Длина истории сразу после хода: если она изменилась, откат уже небезопасен */
   pastLen?: number;
-  usage?: { input?: number; output?: number; cost?: number };
+  usage?: { input?: number; output?: number; cost?: number; /** сколько из входных токенов взято из кэша (они дешевле) */ cached?: number };
   pending?: boolean;
 }

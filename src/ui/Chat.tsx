@@ -108,7 +108,7 @@ function Message({ m, canRevert }: { m: ChatMessage; canRevert: boolean }) {
           )}
           {m.usage && (m.usage.input || m.usage.output) ? (
             <span className="usage" title={tx('Токены: запрос / ответ')}>
-              ↑{kfmt(m.usage.input)} ↓{kfmt(m.usage.output)}{m.usage.cost ? ` · $${m.usage.cost.toFixed(3)}` : ''}
+              ↑{kfmt(m.usage.input)}{m.usage.cached ? tx(' (из кэша {0})', kfmt(m.usage.cached)) : ''} ↓{kfmt(m.usage.output)}{m.usage.cost ? ` · $${m.usage.cost.toFixed(3)}` : ''}
             </span>
           ) : null}
         </div>
@@ -324,6 +324,12 @@ export function Chat() {
 
       <div className="composer" ref={recipesRef}>
         <VariantBar busy={busy} />
+        {!busy && (lastAssistant?.usage?.input ?? 0) > 60000 && (
+          <div className="cost-hint">
+            <span>{tx('Разговор стал длинным: каждый новый запрос заново оплачивает всю историю.')}</span>
+            <button type="button" className="link-btn" onClick={() => void newChat()}>{tx('Начать новый')}</button>
+          </div>
+        )}
         {selCount > 0 && <div className="context-chip">{tx('AI видит выделение:')} {selCount} {selCount === 1 ? tx('клип') : selCount < 5 ? tx('клипа') : tx('клипов')}</div>}
         {recipes && (
           <div className="menu up" role="menu">

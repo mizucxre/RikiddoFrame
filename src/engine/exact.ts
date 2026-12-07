@@ -3,6 +3,7 @@
 import type { Asset, Clip, Project } from '../types';
 import { clipBox, drawClip, drawFrame, type FrameSources } from './draw';
 import { componentHost } from './sandbox';
+import { clipWindow } from './transitions';
 import { tx } from '../i18n';
 
 function waitEvent(el: EventTarget, ok: string, timeoutMs: number): Promise<boolean> {
@@ -125,7 +126,7 @@ export class ExactRenderer {
     const hidden = new Set(p.tracks.filter((x) => x.hidden || x.kind !== 'video').map((x) => x.id));
     const jobs: Promise<void>[] = [];
     for (const c of p.clips) {
-      const end = c.start + c.duration;
+      const [from, end] = clipWindow(p, c);
       if (t >= end) {
         // клип позади — освобождаем декодер
         const v = this.videos.get(c.id);
@@ -141,13 +142,13 @@ export class ExactRenderer {
         }
         continue;
       }
-      if (t < c.start || hidden.has(c.trackId)) continue;
+      if (t < from || hidden.has(c.trackId)) continue;
       if (c.type === 'video' || c.type === 'image') {
         const a = p.assets.find((x) => x.id === c.assetId);
         if (!a) continue;
         jobs.push(c.type === 'video' ? this.prepVideo(c, a, c.in + (t - c.start) * c.speed) : this.prepImage(a));
       } else if (c.type === 'component') {
-        jobs.push(this.prepComponent(c, c.in + (t - c.start), Math.min(1, scale)));
+        jobs.push(this.prepComponent(c, c.in + Math.min(Math.max(0, t - c.start), c.duration), Math.min(1, scale)));
       }
     }
     await Promise.all(jobs);
@@ -158,7 +159,8 @@ export class ExactRenderer {
       this.layers.delete(id);
     }
     for (const c of p.clips) {
-      if (!c.effects?.length || t < c.start || t >= c.start + c.duration || hidden.has(c.trackId)) continue;
+      const win = clipWindow(p, c);
+      if (!c.effects?.length || t < win[0] || t >= win[1] || hidden.has(c.trackId)) continue;
       const k = Math.min(1, scale);
       const w = Math.max(2, Math.round(p.width * k)), h = Math.max(2, Math.round(p.height * k));
       if (!this.fxCanvas || this.fxCanvas.width !== w || this.fxCanvas.height !== h) this.fxCanvas = new OffscreenCanvas(w, h);

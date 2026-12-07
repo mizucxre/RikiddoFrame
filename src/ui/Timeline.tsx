@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AudioLines, Eye, EyeOff, Film, Image as ImageIcon, Lock, LockOpen, Magnet, MousePointer2, Plus, Redo2, ScanEye, Scissors,
-  Sparkles, SquareSplitHorizontal, Trash2, Type, Undo2, Volume2, VolumeX, X, ZoomIn, ZoomOut, Maximize2,
+  Sparkles, SquareSplitHorizontal, Trash2, Type, Undo2, Volume2, VolumeX, X, ZoomIn, ZoomOut, Maximize2, Blend,
 } from 'lucide-react';
 import { getState, useStore } from '../state/store';
 import {
@@ -130,6 +130,11 @@ const ClipView = memo(function ClipView({ clip, asset, zoom, height, selected, e
         {clip.muted && hasMedia(clip) && <VolumeX size={11} />}
         {error && <b className="warn">!</b>}
       </span>
+      {clip.transition && (
+        <span className="clip-transition" style={{ width: Math.max(16, (clip.transition.duration / 2) * zoom) }} title={tx('Переход: {0}, {1} с', clip.transition.type, clip.transition.duration)}>
+          <Blend size={11} />
+        </span>
+      )}
       <span className="clip-handle l" onPointerDown={(e) => onTrim(e, clip, 'l')} />
       <span className="clip-handle r" onPointerDown={(e) => onTrim(e, clip, 'r')} />
     </div>

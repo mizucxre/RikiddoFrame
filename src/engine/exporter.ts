@@ -8,6 +8,7 @@ import { naturalSize } from './draw';
 import { engine } from './engine';
 import type { Project } from '../types';
 import { tx } from '../i18n';
+import { clipWindow } from './transitions';
 
 export interface ExportSettings {
   scale: number;
@@ -30,8 +31,10 @@ function planPieces(p: Project, outScale: number) {
     const a = p.assets.find((x) => x.id === c.assetId);
     if (!a || !a.duration) continue;
     const fps = a.fps || 30;
-    const from = Math.max(0, Math.floor((c.in - 0.25) * fps) / fps);
-    const to = Math.min(a.duration, c.in + c.duration * c.speed + 0.25);
+    // запас по краям — на переходы: клип доигрывает за стык
+    const [w0, w1] = clipWindow(p, c);
+    const from = Math.max(0, Math.floor((c.in - (c.start - w0) * c.speed - 0.25) * fps) / fps);
+    const to = Math.min(a.duration, c.in + (w1 - c.start) * c.speed + 0.25);
     const n = naturalSize(p, c);
     const maxScale = Math.max(c.scale, ...(c.keyframes.scale ?? []).map((k) => k.v)) * (c.animIn.type === 'zoomOut' || c.animOut.type === 'zoomOut' ? 1.35 : 1);
     const need = Math.max(n.w / Math.max(0.05, 1 - c.crop.l - c.crop.r), n.h / Math.max(0.05, 1 - c.crop.t - c.crop.b)) * maxScale * outScale;

@@ -17,6 +17,7 @@ import * as audio from './audio.mjs';
 import * as stock from './stock.mjs';
 import * as vision from './vision.mjs';
 import * as image from './image.mjs';
+import * as sfx from './sfx.mjs';
 
 const json = (res, status, body) => {
   const data = JSON.stringify(body);
@@ -201,6 +202,15 @@ export async function startServer({ port = 5177, dev = false } = {}) {
         }
         if (seg[3] === 'tts' && m === 'POST') {
           return json(res, 200, await tts.speak(pid, await readBody(req)));
+        }
+        if (seg[3] === 'sfx' && m === 'POST') return json(res, 200, await sfx.makeSfx(pid, String((await readBody(req)).kind || '')));
+        if (seg[3] === 'scenes' && m === 'POST') {
+          const body = await readBody(req);
+          return json(res, 200, { times: await sfx.detectScenes(pid, body.assetId, body) });
+        }
+        if (seg[3] === 'frame' && m === 'POST') {
+          const body = await readBody(req);
+          return json(res, 200, await sfx.grabFrame(pid, body.assetId, body.time));
         }
         if (seg[3] === 'clean' && m === 'POST') {
           const body = await readBody(req);

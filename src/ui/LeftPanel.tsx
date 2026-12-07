@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlignCenter, AlignLeft, AlignRight, AudioLines, BookMarked, ChevronDown, Diamond, Film, FolderOpen, Image as ImageIcon, ImagePlus, Link2,
-  Images, Mic, MicVocal, MonitorUp, Play, Plus, Search, SlidersHorizontal, Sparkles, Trash2, Type, Upload, Wand2, X, Zap,
-} from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, AudioLines, BookMarked, ChevronDown, Diamond, Film, FolderOpen, Image as ImageIcon, ImagePlus, Link2, Images, Mic, MicVocal, MonitorUp, Play, Plus, Search, SlidersHorizontal, Sparkles, Trash2, Type, Upload, Wand2, X, Zap, Music2 } from 'lucide-react';
 import { getState, useStore, type LeftTab } from '../state/store';
 import {
   ANIM_TYPES, BLEND_MODES, DEFAULT_FILTERS, FONTS, KF_PROPS, assignProps, hasMedia, isVisual, updateClip,
@@ -16,6 +13,7 @@ import { componentHost } from '../engine/sandbox';
 import { evalKeyframes } from '../engine/ease';
 import { ColorField, IconButton, NumberField, Row, Section, Select, Slider, TextField, Toggle, edit, formatDuration } from './kit';
 import { PopOutButton } from './Dock';
+import { SfxPanel, VideoTools } from './Extras';
 import { AudioTools, CaptionsBox, FillersBox, FormatBox, ImagePanel, ReframeButton, StockPanel, TransitionBox, WordsField } from './Extras';
 import type { AnimType, Asset, Clip, Filters, KfProp, LibItem, ParamDef, TextStyle } from '../types';
 import { td, tx } from '../i18n';
@@ -59,7 +57,7 @@ function AssetCard({ asset, used }: { asset: Asset; used: number }) {
   );
 }
 
-type SourceId = 'files' | 'url' | 'stock' | 'image' | 'screen' | 'mic' | 'voice';
+type SourceId = 'files' | 'url' | 'stock' | 'image' | 'sfx' | 'screen' | 'mic' | 'voice';
 
 /** Откуда можно взять материал — всё собрано в одном меню кнопки «Добавить» */
 const SOURCES: { id: SourceId; title: string; hint: string; icon: typeof Film }[] = [
@@ -67,6 +65,7 @@ const SOURCES: { id: SourceId; title: string; hint: string; icon: typeof Film }[
   { id: 'url', title: tx('По ссылке'), hint: tx('прямая ссылка на файл'), icon: Link2 },
   { id: 'stock', title: tx('Стоки'), hint: tx('бесплатные видео и фото'), icon: Images },
   { id: 'image', title: tx('Нарисовать картинку'), hint: tx('по описанию, через ChatGPT'), icon: ImagePlus },
+  { id: 'sfx', title: tx('Звуковой эффект'), hint: tx('вжух, удар, нарастание…'), icon: Music2 },
   { id: 'screen', title: tx('Запись экрана'), hint: tx('весь экран или одно окно'), icon: MonitorUp },
   { id: 'mic', title: tx('Микрофон'), hint: tx('записать свой голос'), icon: Mic },
   { id: 'voice', title: tx('Озвучка текста'), hint: tx('текст прочитает голос'), icon: MicVocal },
@@ -82,6 +81,7 @@ function MediaTab() {
   const [over, setOver] = useState(false);
   const [stockOpen, setStockOpen] = useState(false);
   const [imageOpen, setImageOpen] = useState(false);
+  const [sfxOpen, setSfxOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -104,7 +104,8 @@ function MediaTab() {
   const pick = (id: SourceId) => {
     setMenuOpen(false);
     if (id === 'files') fileRef.current?.click();
-    else if (id === 'url' || id === 'stock' || id === 'image') {
+    else if (id === 'url' || id === 'stock' || id === 'image' || id === 'sfx') {
+      setSfxOpen(id === 'sfx');
       // под кнопкой открыта одна панель за раз
       setUrlOpen(id === 'url');
       setStockOpen(id === 'stock');
@@ -203,6 +204,15 @@ function MediaTab() {
             <IconButton title={tx('Закрыть')} onClick={() => setImageOpen(false)}><X size={15} /></IconButton>
           </div>
           <ImagePanel />
+        </div>
+      )}
+      {sfxOpen && (
+        <div className="source-panel">
+          <div className="source-head">
+            <b><Music2 size={14} /> {tx('Звуковые эффекты')}</b>
+            <IconButton title={tx('Закрыть')} onClick={() => setSfxOpen(false)}><X size={15} /></IconButton>
+          </div>
+          <SfxPanel />
         </div>
       )}
       {imports.map((j) => (
@@ -416,7 +426,7 @@ function ParamField({ def, value, onChange }: { def: ParamDef; value: unknown; o
   if (def.type === 'boolean') return <Toggle value={Boolean(value)} onChange={onChange} />;
   if (def.type === 'color') return <ColorField value={String(value ?? '')} onChange={onChange} />;
   if (def.type === 'words') return <WordsField value={value} onChange={onChange} />;
-  if (def.type === 'select') return <Select value={String(value ?? '')} options={(def.options ?? []).map((o) => ({ value: o, label: o }))} onChange={onChange} />;
+  if (def.type === 'select') return <Select value={String(value ?? '')} options={(def.options ?? []).map((o) => ({ value: o, label: td(o) }))} onChange={onChange} />;
   const s = String(value ?? '');
   return <TextField value={s} onChange={onChange} multiline={s.length > 28 || s.includes('\n')} rows={2} />;
 }
@@ -736,6 +746,7 @@ function Inspector() {
       )}
 
       {visual && <TransitionBox clip={c} />}
+      {c.type === 'video' && <VideoTools clip={c} hasAudio={Boolean(asset?.hasAudio)} />}
 
       <SaveToLibrary clip={c} />
     </div>
