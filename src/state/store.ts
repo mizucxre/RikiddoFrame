@@ -10,8 +10,9 @@ export type PanelId = 'left' | 'preview' | 'chat' | 'timeline';
 export interface Layout { leftW: number; chatW: number; tlH: number }
 
 const LAYOUT_KEY = 'rikiddo.layout';
+export const DEFAULT_LAYOUT: Layout = { leftW: 318, chatW: 384, tlH: 300 };
 function loadLayout(): Layout {
-  const base: Layout = { leftW: 318, chatW: 384, tlH: 300 };
+  const base: Layout = { ...DEFAULT_LAYOUT };
   try {
     return { ...base, ...(JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') as Partial<Layout>) };
   } catch {
@@ -72,7 +73,11 @@ interface EditorState {
   imports: ImportJob[];
   projects: ProjectInfo[];
   ready: boolean;
-  dialog: 'export' | 'projects' | 'ai-settings' | 'voice' | 'style' | null;
+  dialog: 'export' | 'projects' | 'voice' | 'style' | 'settings' | 'project' | null;
+  /** Какой раздел открыть в окне настроек */
+  settingsPage: string;
+  /** Папка с данными программы (для «Показать папку») */
+  dataDir: string;
   variants: VariantSet | null;
   capture: CaptureRequest | null;
   /** Панели, вынесенные в отдельные окна */
@@ -128,6 +133,8 @@ export const useStore = create<EditorState>((set, get) => ({
   projects: [],
   ready: false,
   dialog: null,
+  settingsPage: 'general',
+  dataDir: '',
   variants: null,
   capture: null,
   detached: { left: false, preview: false, chat: false, timeline: false },

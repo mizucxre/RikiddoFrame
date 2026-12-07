@@ -34,6 +34,14 @@ export function tx(key: string, ...args: unknown[]): string {
   return fill(dict?.[key] ?? key, args);
 }
 
+/**
+ * Перевод с пояснением, когда одна русская строка значит разное: «Отменить» — это и Undo, и Cancel.
+ * В словаре ищется «пояснение|строка», потом просто строка.
+ */
+export function txc(context: string, key: string, ...args: unknown[]): string {
+  return fill(dict?.[`${context}|${key}`] ?? dict?.[key] ?? key, args);
+}
+
 let patterns: { re: RegExp; out: string }[] | null = null;
 function serverPatterns() {
   if (patterns) return patterns;

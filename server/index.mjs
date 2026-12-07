@@ -132,6 +132,7 @@ export async function startServer({ port = 5177, dev = false } = {}) {
       if (route === 'boot' && m === 'GET') {
         return json(res, 200, { projects: storage.listProjects(), settings: publicSettings(), library: storage.listLibrary(), dataDir: DATA_DIR });
       }
+      if (route === 'settings' && m === 'GET') return json(res, 200, publicSettings());
       if (route === 'settings' && m === 'POST') {
         const body = await readBody(req);
         const allowed = {};
@@ -296,6 +297,11 @@ export async function startServer({ port = 5177, dev = false } = {}) {
       }
       if (route === 'reveal' && m === 'POST') {
         const body = await readBody(req);
+        // «Справка → Папка с данными»: открыть саму папку программы
+        if (body.dir === 'data') {
+          if (process.platform === 'win32') spawn('explorer.exe', [DATA_DIR], { detached: true, stdio: 'ignore' }).unref();
+          return json(res, 200, { ok: true, dir: DATA_DIR });
+        }
         const file = path.resolve(String(body.file || ''));
         if (!file.startsWith(DATA_DIR + path.sep) || !fs.existsSync(file)) return json(res, 400, { error: 'файл не найден' });
         if (process.platform === 'win32') spawn('explorer.exe', [`/select,${file}`], { detached: true, stdio: 'ignore' }).unref();

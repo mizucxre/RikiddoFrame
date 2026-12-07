@@ -14,7 +14,7 @@ const fail = (e: unknown) => getState().toast((e as Error).message || String(e),
 
 // ---------- запуск и проекты ----------
 
-interface Boot { projects: ProjectInfo[]; settings: Record<string, unknown>; library: LibItem[] }
+interface Boot { projects: ProjectInfo[]; settings: Record<string, unknown>; library: LibItem[]; dataDir?: string }
 
 export async function boot() {
   socket.connect();
@@ -29,6 +29,7 @@ export async function boot() {
     provider: (s.provider as never) ?? 'claude',
     model: (s.model as string) ?? '',
     webAccess: s.webAccess !== false,
+    dataDir: data.dataDir ?? '',
   });
   const last = data.projects.find((p) => p.id === s.lastProjectId) ?? data.projects[0];
   if (last) await openProject(last.id);

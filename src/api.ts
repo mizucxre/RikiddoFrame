@@ -97,6 +97,8 @@ declare global {
       listSources(): Promise<{ id: string; name: string; kind: 'screen' | 'window' }[]>;
       selectSource(id: string): Promise<void>;
       pathForFile(file: File): string;
+      setZoom?(factor: number): Promise<void>;
+      windowAction?(action: 'close' | 'fullscreen' | 'devtools' | 'reload'): Promise<void>;
     };
   }
 }

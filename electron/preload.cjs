@@ -1,4 +1,4 @@
-// Мост между окном редактора и настольной оболочкой. Наружу отдаём только три безопасные функции.
+// Мост между окном редактора и настольной оболочкой. Наружу отдаём только безопасные функции.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('rikiddo', {
@@ -15,4 +15,8 @@ contextBridge.exposeInMainWorld('rikiddo', {
       return '';
     }
   },
+  /** Масштаб интерфейса во всех окнах программы */
+  setZoom: (factor) => ipcRenderer.invoke('rikiddo:set-zoom', Number(factor)),
+  /** Команды окна из меню: закрыть, во весь экран, инструменты разработчика, перезагрузить */
+  windowAction: (action) => ipcRenderer.invoke('rikiddo:window', String(action)),
 });

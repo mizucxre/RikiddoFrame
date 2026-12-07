@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, Check, Clapperboard, GitCompareArrows, Globe, KeyRound, LoaderCircle, LogIn, Palette, RefreshCw, RotateCcw, Sparkles, Square, SquarePen, TriangleAlert, Zap } from 'lucide-react';
+import { ArrowUp, Check, Clapperboard, GitCompareArrows, Globe, KeyRound, LoaderCircle, LogIn, Palette, RefreshCw, RotateCcw, Settings2, Sparkles, Square, SquarePen, TriangleAlert, Zap } from 'lucide-react';
 import { useStore } from '../state/store';
 import { api } from '../api';
 import { openProject, refreshProviders, saveSettings } from '../actions';
@@ -7,6 +7,7 @@ import { applyVariant, clearVariants } from '../features2';
 import { newChat, revertTurn, sendChat, stopChat } from '../ai/client';
 import { IconButton, Select, formatDuration } from './kit';
 import { PopOutButton } from './Dock';
+import { openSettings } from '../commands';
 import type { ChatMessage, ProviderId, ProviderStatus } from '../types';
 import { td, tx } from '../i18n';
 
@@ -117,7 +118,7 @@ function Message({ m, canRevert }: { m: ChatMessage; canRevert: boolean }) {
   );
 }
 
-function LoginCard({ p }: { p: ProviderStatus }) {
+export function LoginCard({ p }: { p: ProviderStatus }) {
   const [key, setKey] = useState('');
   const [waiting, setWaiting] = useState(false);
   const timer = useRef(0);
@@ -290,6 +291,7 @@ export function Chat() {
         </IconButton>
         <IconButton title={tx('Мой стиль: что AI помнит о вашем вкусе')} onClick={() => useStore.setState({ dialog: 'style' })}><Palette size={16} /></IconButton>
         <IconButton title={tx('Новый разговор')} onClick={() => void newChat()} disabled={busy}><SquarePen size={16} /></IconButton>
+        <IconButton title={tx('Настройки AI')} onClick={() => openSettings('ai')}><Settings2 size={16} /></IconButton>
         <PopOutButton id="chat" />
       </header>
       <div className="chat-config">

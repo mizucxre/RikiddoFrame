@@ -16,7 +16,7 @@ The Windows installer is on the [Releases](https://github.com/mizucxre/RikiddoFr
 
 ## Status
 
-Version 0.1.0 — an early build made for personal use. Editing, export, captions, auto-reframe, noise removal, Shorts and the AI tools were tested on real files. Voice-over engines (and therefore dubbing and "video from a script" end to end), sign-in with a Claude account and the stock search with real keys have not been tested yet.
+Version 0.2.0 — an early build made for personal use. Editing, export, captions, auto-reframe, noise removal, Shorts and the AI tools were tested on real files. Voice-over engines (and therefore dubbing and "video from a script" end to end), sign-in with a Claude account and the stock search with real keys have not been tested yet.
 
 ## Features
 
@@ -84,8 +84,15 @@ Version 0.1.0 — an early build made for personal use. Editing, export, caption
 - MP4 (H.264 + AAC). Frames are encoded by the graphics card right in the editor; the file matches the preview frame for frame.
 - Presets for TikTok, Reels, Shorts and YouTube.
 
-**Languages**
-- The interface is available in English and Russian; the language is switched in the top bar. The AI answers in the language you write to it in.
+**Interface**
+- A menu bar right in the window's title bar, like in professional editors: File, Edit, Timeline, AI, View, Window, Help. Alt moves focus to the menus, Alt + the underlined letter opens one, then arrows and Enter.
+- Settings (Ctrl+, or File → Settings…): language, what to open on startup, accent color and interface scale, preview quality, frame overlay, snapping, AI account and model, speech language and default voice, service keys, export defaults, and a keyboard shortcut reference. Settings are searchable and apply immediately.
+- A gray interface with sea-colored accents: turquoise, azure, aquamarine or sea foam.
+- The interface is available in English and Russian (the language is in Settings). The AI answers in the language you write to it in.
+
+**Saving**
+- The project saves itself after every change; Ctrl+S saves right away. The last project opens on startup; the others are in File → Recent projects.
+- Files added from disk are not copied: the project refers to the original file. Do not move or delete the originals while you need the project. Downloaded, recorded, voiced and generated media are stored inside the project.
 
 **Windows**
 - Any panel — preview, timeline, AI, media — can be popped out into its own window and moved to a second monitor: every panel has a button for it. The program remembers which windows were open and where. Panel borders can be dragged.
@@ -130,6 +137,14 @@ The file `RikiddoFrame-Setup-<version>.exe` appears in the `release/` folder. A 
 
 | Key | Action |
 | --- | --- |
+| Ctrl+N / Ctrl+O | New project / open project |
+| Ctrl+S | Save right away (autosave is always on) |
+| Ctrl+I | Import media |
+| Ctrl+E or Ctrl+M | Export video |
+| Ctrl+, | Settings |
+| F1 | Keyboard shortcut reference |
+| F11 | Full screen |
+| Alt | Go to the menu bar |
 | Space | Play and pause |
 | ← → | One frame back and forward (with Shift — 10 frames) |
 | ↑ ↓ | To the previous and next clip edge |
@@ -138,10 +153,11 @@ The file `RikiddoFrame-Setup-<version>.exe` appears in the `release/` folder. A 
 | V / C | Selection / razor |
 | Delete | Delete (with Shift — close the gap) |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
-| Ctrl+C / Ctrl+V / Ctrl+D | Copy / paste / duplicate |
+| Ctrl+X / Ctrl+C / Ctrl+V / Ctrl+D | Cut / copy / paste / duplicate |
 | Mouse wheel | Scroll the timeline (with Shift — always sideways) |
 | Ctrl+wheel | Zoom the timeline around the pointer |
 | + / − | Zoom in / out |
+| Shift+Z | Fit the project to the timeline |
 
 ## How it works
 

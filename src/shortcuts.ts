@@ -2,7 +2,8 @@
 import { getState, useStore } from './state/store';
 import { copySelection, deleteSelection, duplicateSelection, jumpToEdge, paste, selectAll, splitAtPlayhead, stepFrames } from './actions';
 import { engine } from './engine/engine';
-import { projectDuration, snapFrame, uid } from './state/ops';
+import { projectDuration } from './state/ops';
+import { cutSelection, fitTimeline, importMediaFiles, openDialog, openSettings, saveProjectNow, toggleMarker, zoomTimeline } from './commands';
 
 function isTyping(e: KeyboardEvent) {
   const el = e.target as HTMLElement | null;
@@ -14,9 +15,33 @@ function isTyping(e: KeyboardEvent) {
 
 export function onShortcut(e: KeyboardEvent) {
   const st = getState();
-  if (st.dialog || st.capture || isTyping(e)) return;
+  if (st.dialog || st.capture) return;
   const mod = e.ctrlKey || e.metaKey;
   const code = e.code;
+  // команды меню «Файл» и справка работают и во время набора текста
+  if (mod && !e.altKey) {
+    const fileCmd: Record<string, () => void> = {
+      KeyN: () => openDialog('projects'),
+      KeyO: () => openDialog('projects'),
+      KeyS: () => void saveProjectNow(),
+      KeyI: importMediaFiles,
+      KeyE: () => openDialog('export'),
+      KeyM: () => openDialog('export'),
+      Comma: () => openSettings(),
+    };
+    const run = fileCmd[code];
+    if (run && !e.shiftKey) {
+      e.preventDefault();
+      run();
+      return;
+    }
+  }
+  if (code === 'F1') {
+    e.preventDefault();
+    openSettings('keys');
+    return;
+  }
+  if (isTyping(e)) return;
   if (mod && code === 'KeyZ') {
     e.preventDefault();
     e.shiftKey ? st.redo() : st.undo();
@@ -28,6 +53,11 @@ export function onShortcut(e: KeyboardEvent) {
     if (view.getSelection()?.toString()) return;
     e.preventDefault();
     copySelection();
+  } else if (mod && code === 'KeyX') {
+    const view = (e.target as Element | null)?.ownerDocument?.defaultView ?? window;
+    if (view.getSelection()?.toString()) return;
+    e.preventDefault();
+    cutSelection();
   } else if (mod && code === 'KeyV') {
     e.preventDefault();
     paste();
@@ -49,16 +79,9 @@ export function onShortcut(e: KeyboardEvent) {
     e.preventDefault();
     deleteSelection(e.shiftKey);
   } else if (code === 'KeyM') {
-    // метка на плейхеде; повторное нажатие на том же месте убирает её
-    const t = snapFrame(st.project, st.time);
-    st.commit((d) => {
-      const near = d.markers.find((m) => Math.abs(m.t - t) < 0.5 / d.fps);
-      if (near) d.markers = d.markers.filter((m) => m !== near);
-      else {
-        d.markers.push({ id: uid('m'), t, label: '' });
-        d.markers.sort((a, b) => a.t - b.t);
-      }
-    });
+    toggleMarker();
+  } else if (code === 'KeyZ' && e.shiftKey) {
+    fitTimeline();
   } else if (code === 'KeyS') {
     splitAtPlayhead();
   } else if (code === 'KeyV') {
@@ -85,8 +108,8 @@ export function onShortcut(e: KeyboardEvent) {
     st.select([]);
     useStore.setState({ tool: 'select' });
   } else if (code === 'Equal' || code === 'NumpadAdd') {
-    useStore.setState({ zoom: Math.min(600, st.zoom * 1.3) });
+    zoomTimeline(1.3);
   } else if (code === 'Minus' || code === 'NumpadSubtract') {
-    useStore.setState({ zoom: Math.max(4, st.zoom / 1.3) });
+    zoomTimeline(1 / 1.3);
   }
 }

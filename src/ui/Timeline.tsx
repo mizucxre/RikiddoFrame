@@ -11,6 +11,7 @@ import { addAssetToTimeline, deleteSelection, importFiles, splitAtPlayhead, useL
 import { engine } from '../engine/engine';
 import { IconButton, formatTime, trackPointer, winOf } from './kit';
 import { PopOutButton } from './Dock';
+import { setSkim, setSnap } from '../prefs';
 import type { Asset, Clip, Project, Track } from '../types';
 import { td, tx } from '../i18n';
 
@@ -412,6 +413,14 @@ export function Timeline() {
     useStore.setState({ zoom: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, (el.clientWidth - HEAD_W - 40) / duration)) });
     el.scrollLeft = 0;
   };
+  // «Вид → Весь проект на таймлайне» и Shift+Z
+  const fitRef = useRef(fitZoom);
+  fitRef.current = fitZoom;
+  useEffect(() => {
+    const on = () => fitRef.current();
+    window.addEventListener('rikiddo:fit-timeline', on);
+    return () => window.removeEventListener('rikiddo:fit-timeline', on);
+  }, []);
 
   const scrub = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -602,14 +611,11 @@ export function Timeline() {
           <IconButton title={tx('Вернуть (Ctrl+Shift+Z)')} disabled={!canRedo} onClick={() => getState().redo()}><Redo2 size={16} /></IconButton>
         </div>
         <div className="tl-group">
-          <IconButton title={tx('Прилипание к краям клипов и плейхеду')} active={snap} onClick={() => useStore.setState({ snap: !snap })}><Magnet size={16} /></IconButton>
+          <IconButton title={tx('Прилипание к краям клипов и плейхеду')} active={snap} onClick={() => setSnap(!snap)}><Magnet size={16} /></IconButton>
           <IconButton
             title={tx('Просмотр по наведению: превью показывает кадр под указателем мыши')}
             active={skim}
-            onClick={() => {
-              localStorage.setItem('rikiddo.skim', skim ? '0' : '1');
-              useStore.setState({ skim: !skim, hoverTime: null });
-            }}
+            onClick={() => setSkim(!skim)}
           >
             <ScanEye size={16} />
           </IconButton>
@@ -623,7 +629,7 @@ export function Timeline() {
           <IconButton title={tx('Мельче (Ctrl+колесо)')} onClick={() => setZoom(zoom / 1.4)}><ZoomOut size={16} /></IconButton>
           <input className="zoom-range" type="range" min={Math.log(MIN_ZOOM)} max={Math.log(MAX_ZOOM)} step={0.01} value={Math.log(zoom)} onChange={(e) => setZoom(Math.exp(Number(e.target.value)))} aria-label={tx('Масштаб таймлайна')} />
           <IconButton title={tx('Крупнее (Ctrl+колесо)')} onClick={() => setZoom(zoom * 1.4)}><ZoomIn size={16} /></IconButton>
-          <IconButton title={tx('Весь проект на экране')} onClick={fitZoom}><Maximize2 size={15} /></IconButton>
+          <IconButton title={tx('Весь проект на таймлайне (Shift+Z)')} onClick={fitZoom}><Maximize2 size={15} /></IconButton>
           <PopOutButton id="timeline" />
         </div>
       </div>

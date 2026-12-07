@@ -9,6 +9,9 @@ import { listSources, performCapture, type CaptureSource } from '../capture';
 import { describeStyle, loadStyle, saveStyle } from '../features2';
 import { Modal, Select, Slider, Toggle, formatDuration } from './kit';
 import { locale, td, tx } from '../i18n';
+import { usePrefs } from '../prefs';
+import { SettingsDialog } from './Settings';
+import { ProjectSettingsDialog } from './ProjectSettings';
 
 // ---------- экспорт ----------
 
@@ -28,8 +31,8 @@ function ExportDialog() {
   const project = useStore((s) => s.project);
   const [scale, setScale] = useState(1);
   const [preset, setPreset] = useState('project');
-  const [quality, setQuality] = useState<'high' | 'normal' | 'draft'>('normal');
-  const [gpu, setGpu] = useState(true);
+  const [quality, setQuality] = useState<'high' | 'normal' | 'draft'>(() => usePrefs.getState().exportQuality);
+  const [gpu, setGpu] = useState(() => usePrefs.getState().exportGpu);
   const [encoder, setEncoder] = useState('');
   const [name, setName] = useState(project.name);
   const [progress, setProgress] = useState<ExportProgress | null>(null);
@@ -474,6 +477,8 @@ export function Dialogs() {
       {dialog === 'projects' && <ProjectsDialog />}
       {dialog === 'voice' && <VoiceDialog />}
       {dialog === 'style' && <StyleDialog />}
+      {dialog === 'settings' && <SettingsDialog />}
+      {dialog === 'project' && <ProjectSettingsDialog />}
       {capture && <CaptureDialog />}
     </>
   );
@@ -488,4 +493,3 @@ export function Splash() {
   );
 }
 
-export const _unused = getState;

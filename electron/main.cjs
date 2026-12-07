@@ -6,7 +6,11 @@ const { pathToFileURL } = require('node:url');
 
 const ROOT = path.resolve(__dirname, '..');
 const ICON = path.join(ROOT, 'dist', 'icon.png');
-const BG = '#050e15';
+const BG = '#1b1b1b';
+// своя строка заголовка с меню: системные кнопки окна рисуются поверх неё
+const TITLE_H = 36;
+const TITLE_BG = '#1f1f1f';
+let zoom = 1;
 
 // в установленной версии данные живут в профиле пользователя, а не рядом с программой
 if (app.isPackaged && !process.env.RIKIDDO_DATA) process.env.RIKIDDO_DATA = path.join(app.getPath('userData'), 'data');
@@ -56,6 +60,26 @@ async function start() {
   ipcMain.handle('rikiddo:select-source', (_e, id) => {
     pendingSource = id;
   });
+  // масштаб интерфейса: одинаковый во всех окнах программы, полоса кнопок окна растёт вместе с ним
+  ipcMain.handle('rikiddo:set-zoom', (_e, value) => {
+    const f = Number(value);
+    if (!Number.isFinite(f) || f < 0.5 || f > 2) return;
+    zoom = f;
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.setZoomFactor(zoom);
+    try {
+      mainWindow?.setTitleBarOverlay({ height: Math.round(TITLE_H * zoom) });
+    } catch {
+      /* не Windows — полосы нет */
+    }
+  });
+  ipcMain.handle('rikiddo:window', (e, action) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win) return;
+    if (action === 'close') win.close();
+    else if (action === 'fullscreen') win.setFullScreen(!win.isFullScreen());
+    else if (action === 'devtools') win.webContents.toggleDevTools();
+    else if (action === 'reload') win.webContents.reload();
+  });
 
   // запись экрана: источник выбирает редактор (после подтверждения человеком), системный диалог не нужен
   session.defaultSession.setDisplayMediaRequestHandler(
@@ -90,6 +114,9 @@ async function start() {
     minHeight: 680,
     backgroundColor: BG,
     title: 'RikiddoFrame',
+    // вместо системного заголовка — своя строка с меню «Файл, Правка, Вид…», как в профессиональных редакторах
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: TITLE_BG, symbolColor: '#c8c8c8', height: TITLE_H },
     icon: fs.existsSync(ICON) ? ICON : undefined,
     show: false,
     // backgroundThrottling выключен: превью и экспорт не должны замирать, когда окно перекрыто другим
@@ -129,12 +156,15 @@ async function start() {
       }
     });
     win.webContents.on('before-input-event', (_e, input) => {
-      if (input.type === 'keyDown' && input.key === 'F12') win.webContents.toggleDevTools();
+      if (input.type !== 'keyDown') return;
+      if (input.key === 'F12') win.webContents.toggleDevTools();
+      else if (input.key === 'F11') win.setFullScreen(!win.isFullScreen());
     });
   };
   wireWindow(mainWindow);
   app.on('browser-window-created', (_e, win) => {
     if (win !== mainWindow) win.setMenuBarVisibility(false);
+    win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(zoom));
   });
 
   mainWindow.on('closed', () => {
@@ -213,10 +243,36 @@ async function selfTest(dir) {
       app.quit();
       return;
     }
-    report.bridge =await mainWindow.webContents.executeJavaScript('window.rikiddo ? window.rikiddo.listSources().then((s) => s.length) : -1', true);
+    report.bridge = await mainWindow.webContents.executeJavaScript('window.rikiddo ? window.rikiddo.listSources().then((s) => s.length) : -1', true);
+    // строка заголовка: место под системные кнопки окна, меню «Файл» и окно настроек
+    report.titlebar = await mainWindow.webContents.executeJavaScript(
+      `(() => {
+        const bar = document.querySelector('.titlebar');
+        const r = navigator.windowControlsOverlay?.getTitlebarAreaRect?.();
+        return { padRight: bar && getComputedStyle(bar).paddingRight, overlay: Boolean(navigator.windowControlsOverlay?.visible), area: r && { x: r.x, w: r.width, h: r.height }, width: innerWidth };
+      })()`,
+      true,
+    );
+    await mainWindow.webContents.executeJavaScript(`document.querySelector('[data-menu="file"]')?.click()`, true);
+    await wait(500);
+    await shot(mainWindow, 'menu.png');
+    await mainWindow.webContents.executeJavaScript(`document.querySelector('.menu-pop [data-item="settings"]')?.click()`, true);
+    await wait(1200);
+    await shot(mainWindow, 'settings.png');
+    await mainWindow.webContents.executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`, true);
+    await wait(400);
     // выносим таймлайн в отдельное окно так же, как это делает кнопка
     report.detachClicked = await mainWindow.webContents.executeJavaScript(
-      `(() => { const b = [...document.querySelectorAll('.panel-toggles button')].pop(); if (b) b.click(); return Boolean(b); })()`,
+      `(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const menu = [...document.querySelectorAll('.menubar-title')].find((b) => b.dataset.menu === 'window');
+        if (!menu) return false;
+        menu.click();
+        await wait(300);
+        const item = document.querySelector('.menu-pop [data-item="detach-timeline"]');
+        if (item) item.click();
+        return Boolean(item);
+      })()`,
       true,
     );
     await wait(2500);

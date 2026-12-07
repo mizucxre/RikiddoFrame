@@ -4,7 +4,9 @@ import { boot } from './actions';
 import { initAi } from './ai/client';
 import { initFeatures } from './features';
 import { onShortcut } from './shortcuts';
-import { TopBar } from './ui/TopBar';
+import { TitleBar } from './ui/TitleBar';
+import { initPrefs, usePrefs } from './prefs';
+import { openSettings } from './commands';
 import { LeftPanel } from './ui/LeftPanel';
 import { Preview } from './ui/Preview';
 import { Timeline } from './ui/Timeline';
@@ -21,10 +23,19 @@ export function App() {
   const [fatal, setFatal] = useState('');
 
   useEffect(() => {
+    initPrefs();
     initAi();
     initFeatures();
     boot()
-      .then(() => useStore.setState({ detached: rememberedPanels() }))
+      .then(() => {
+        useStore.setState({ detached: rememberedPanels() });
+        // после смены языка интерфейс перезагружается — возвращаем человека в настройки
+        const reopen = sessionStorage.getItem('rikiddo.reopen');
+        if (reopen) {
+          sessionStorage.removeItem('rikiddo.reopen');
+          openSettings(reopen);
+        } else if (usePrefs.getState().startup === 'projects') useStore.setState({ dialog: 'projects' });
+      })
       .catch((e) => setFatal((e as Error).message));
     window.addEventListener('keydown', onShortcut);
     // когда человек выделяет клип — показываем его свойства
@@ -51,11 +62,11 @@ export function App() {
 
   const left = !detached.left, chat = !detached.chat, timeline = !detached.timeline;
   const cols = [left && `${layout.leftW}px`, left && '5px', 'minmax(0, 1fr)', chat && '5px', chat && `${layout.chatW}px`].filter(Boolean).join(' ');
-  const rows = ['46px', 'minmax(0, 1fr)', timeline && '5px', timeline && `${layout.tlH}px`].filter(Boolean).join(' ');
+  const rows = ['var(--title-h)', 'minmax(0, 1fr)', timeline && '5px', timeline && `${layout.tlH}px`].filter(Boolean).join(' ');
 
   return (
     <div className="app" style={{ gridTemplateRows: rows }}>
-      <TopBar />
+      <TitleBar />
       <div className="workspace" style={{ gridTemplateColumns: cols }}>
         <Panel id="left"><LeftPanel /></Panel>
         {left && <Splitter prop="leftW" dir="x" />}

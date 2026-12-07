@@ -1,11 +1,12 @@
 // Раскладка окна: панели можно вынести в отдельные окна (на второй монитор) и менять их размер.
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { AppWindow, Film, PanelBottom, PanelLeft, PictureInPicture2, Sparkles, Undo2 } from 'lucide-react';
+import { AppWindow, PictureInPicture2, Undo2 } from 'lucide-react';
 import { getState, saveLayout, useStore, type Layout, type PanelId } from '../state/store';
 import { onShortcut } from '../shortcuts';
 import { IconButton } from './kit';
 import { tx } from '../i18n';
+import { applyTheme, themedDocs } from '../prefs';
 
 const PANELS: Record<PanelId, { title: string; w: number; h: number }> = {
   left: { title: tx('Медиа и свойства'), w: 420, h: 760 },
@@ -68,6 +69,9 @@ function Detached({ id, children }: { id: PanelId; children: ReactNode }) {
     doc.documentElement.lang = 'ru';
     for (const node of document.querySelectorAll('style, link[rel="stylesheet"], link[rel="icon"]')) doc.head.appendChild(node.cloneNode(true));
     doc.body.className = 'popout';
+    // цвета акцента подставляются и в отдельные окна
+    applyTheme(doc);
+    themedDocs.add(doc);
     const host = doc.createElement('div');
     host.className = `popout-root popout-${id}`;
     doc.body.appendChild(host);
@@ -91,6 +95,7 @@ function Detached({ id, children }: { id: PanelId; children: ReactNode }) {
     win.addEventListener('keydown', onShortcut);
     window.addEventListener('pagehide', closeChild);
     return () => {
+      themedDocs.delete(doc);
       clearInterval(timer);
       saveBounds();
       win.removeEventListener('pagehide', onClose);
@@ -131,32 +136,6 @@ export function PopOutButton({ id }: { id: PanelId }) {
     >
       {detached ? <Undo2 size={15} /> : <PictureInPicture2 size={15} />}
     </IconButton>
-  );
-}
-
-const TOGGLES: { id: PanelId; icon: typeof Film }[] = [
-  { id: 'left', icon: PanelLeft },
-  { id: 'preview', icon: Film },
-  { id: 'chat', icon: Sparkles },
-  { id: 'timeline', icon: PanelBottom },
-];
-
-/** Кнопки в верхней панели: вынести панель в отдельное окно или вернуть */
-export function PanelToggles() {
-  const detached = useStore((s) => s.detached);
-  return (
-    <div className="panel-toggles" role="group" aria-label={tx('Отдельные окна')}>
-      {TOGGLES.map((t) => (
-        <IconButton
-          key={t.id}
-          title={detached[t.id] ? tx('Вернуть «{0}» в главное окно', PANELS[t.id].title) : tx('Вынести «{0}» в отдельное окно', PANELS[t.id].title)}
-          active={detached[t.id]}
-          onClick={() => setDetached(t.id, !detached[t.id])}
-        >
-          <t.icon size={15} />
-        </IconButton>
-      ))}
-    </div>
   );
 }
 

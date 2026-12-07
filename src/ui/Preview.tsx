@@ -9,6 +9,8 @@ import { isVisual, projectDuration, KF_PROPS } from '../state/ops';
 import { stepFrames } from '../actions';
 import { IconButton, formatTime, trackPointer, winOf } from './kit';
 import { PopOutButton } from './Dock';
+import { FormatPicker } from './ProjectSettings';
+import { setPref, usePrefs } from '../prefs';
 import type { Clip } from '../types';
 import { tx } from '../i18n';
 
@@ -87,17 +89,13 @@ export function Preview() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pw = useStore((s) => s.project.width);
   const ph = useStore((s) => s.project.height);
-  const fps = useStore((s) => s.project.fps);
   const playing = useStore((s) => s.playing);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [guides, setGuides] = useState({ v: false, h: false });
   // разметка поверх кадра: нет → безопасные зоны → сетка третей
-  const [overlay, setOverlay] = useState<'off' | 'safe' | 'grid'>(() => (localStorage.getItem('rikiddo.overlay') as 'off' | 'safe' | 'grid') || 'off');
-  const nextOverlay = () => {
-    const next = overlay === 'off' ? 'safe' : overlay === 'safe' ? 'grid' : 'off';
-    setOverlay(next);
-    localStorage.setItem('rikiddo.overlay', next);
-  };
+  const overlay = usePrefs((p) => p.overlay);
+  const half = usePrefs((p) => p.previewQuality === 'half');
+  const nextOverlay = () => setPref('overlay', overlay === 'off' ? 'safe' : overlay === 'safe' ? 'grid' : 'off');
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
@@ -118,12 +116,13 @@ export function Preview() {
     const canvas = canvasRef.current;
     if (!canvas || !size.w) return;
     const dpr = Math.min(2, winOf(canvas).devicePixelRatio || 1);
-    const k = Math.min(1, (size.w * dpr) / pw);
+    // «Экономное превью» — половина разрешения: быстрее на слабых компьютерах
+    const k = Math.min(1, (size.w * dpr) / pw) * (half ? 0.5 : 1);
     canvas.width = Math.max(2, Math.round(pw * k));
     canvas.height = Math.max(2, Math.round(ph * k));
     engine.attach(canvas);
     engine.invalidate();
-  }, [size.w, size.h, pw, ph]);
+  }, [size.w, size.h, pw, ph, half]);
 
   useEffect(() => useStore.subscribe((s, prev) => {
     if (s.project !== prev.project) engine.invalidate();
@@ -198,7 +197,7 @@ export function Preview() {
           <IconButton title={tx('В конец (End)')} onClick={() => engine.seek(projectDuration(getState().project))}><ChevronLast size={18} /></IconButton>
         </div>
         <span className="transport-right">
-          <span className="format-label">{pw}×{ph} · {fps} {tx('к/с')}</span>
+          <FormatPicker />
           <IconButton title={overlay === 'off' ? tx('Показать безопасные зоны') : overlay === 'safe' ? tx('Показать сетку третей') : tx('Убрать разметку')} active={overlay !== 'off'} onClick={nextOverlay}><Grid3x3 size={15} /></IconButton>
           <IconButton
             title={tx('Сохранить текущий кадр картинкой — для обложки')}
