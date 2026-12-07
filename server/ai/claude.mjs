@@ -112,11 +112,12 @@ function gatewayEnv(gateway, model) {
 }
 
 /** Понятное сообщение из ответа шлюза («нет канала для модели», «ключ не подошёл»…) */
-function gatewayProblem(gateway, text) {
+export function gatewayProblem(gateway, text) {
   const t = String(text || '');
   if (/无可用渠道|no available channel|model.*not (found|available|exist)|No endpoints found/i.test(t)) return `модель недоступна у ${gateway.title} — выберите другую в настройках AI`;
   if (/unauthorized client/i.test(t)) return `${gateway.title} не принял запрос от этой программы`;
   if (/401|invalid.*key|unauthori[sz]ed|authentication/i.test(t)) return `ключ ${gateway.title} не подошёл — проверьте его в настройках AI`;
+  if (/Budget pool quota/i.test(t)) return `${gateway.title}: дневная порция этой модели закончилась — подождите следующую раздачу или выберите другую модель`;
   if (/402|insufficient|credit|balance|quota|余额/i.test(t)) return `на счёте ${gateway.title} закончились средства`;
   if (/429|rate limit/i.test(t)) return `${gateway.title}: слишком много запросов — подождите немного`;
   return '';

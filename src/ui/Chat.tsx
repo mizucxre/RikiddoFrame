@@ -131,7 +131,7 @@ const KEY_TEXT: Record<string, { title: string; about: string; placeholder: stri
   },
   agentrouter: {
     title: tx('AgentRouter по ключу'),
-    about: tx('Ключ создаётся в консоли agentrouter.org. AgentRouter пускает только Claude Code и подобные программы, поэтому AI работает через встроенный Claude Code. Ключ хранится только на этом компьютере.'),
+    about: tx('Ключ создаётся в консоли agentrouter.org. AgentRouter пускает только Claude Code и подобные программы, поэтому AI работает через встроенный Claude Code. Список моделей берётся с их сайта. Учтите: AgentRouter предупреждает, что тем, кто пользуется им не для программирования, могут удвоить цены. Ключ хранится только на этом компьютере.'),
     placeholder: 'sk-…',
   },
 };

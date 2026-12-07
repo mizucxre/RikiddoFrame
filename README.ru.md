@@ -127,7 +127,7 @@ npm run dist
 | **ChatGPT** — вход через аккаунт | Установленный [Codex CLI](https://github.com/openai/codex) (`npm install -g @openai/codex`) и вход `codex login`. | За счёт подписки ChatGPT |
 | **Claude API** | Ключ из Claude Console. | По токенам |
 | **OpenRouter** | Ключ с [openrouter.ai](https://openrouter.ai/settings/keys). Модели Claude, GPT, Gemini, Grok, DeepSeek и другие; лучше всего с редактором работают модели Claude. | По токенам, на счёте OpenRouter |
-| **AgentRouter** | Ключ из консоли [agentrouter.org](https://agentrouter.org/console/token). Какие модели доступны, зависит от вашего аккаунта у них. | По их тарифам |
+| **AgentRouter** | Ключ из консоли [agentrouter.org](https://agentrouter.org/console/token). Список моделей берётся с их сайта; модели с форматом Claude работают через встроенный Claude Code, модели только с форматом OpenAI — через Codex CLI (его нужно установить). AgentRouter предупреждает, что тем, кто пользуется им не для программирования, могут удвоить цены. | По их тарифам |
 
 > **О входе через аккаунт Claude.** Он рассчитан на личное использование: вы работаете в редакторе со своей подпиской на своём компьютере. Если вы распространяете сборку другим людям, Anthropic не разрешает предлагать вход через claude.ai в сторонних продуктах без согласования — для таких пользователей предназначен режим «Claude API».
 

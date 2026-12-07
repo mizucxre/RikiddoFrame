@@ -1299,4 +1299,9 @@ export const en: Record<string, string> = {
   "Подключение AI": "AI connection",
   "подключено": "connected",
   "Нужно войти или ввести ключ — ниже": "Sign in or enter a key below",
+  "Ключ создаётся в консоли agentrouter.org. AgentRouter пускает только Claude Code и подобные программы, поэтому AI работает через встроенный Claude Code. Список моделей берётся с их сайта. Учтите: AgentRouter предупреждает, что тем, кто пользуется им не для программирования, могут удвоить цены. Ключ хранится только на этом компьютере.": "Create the key in the agentrouter.org console. AgentRouter only accepts Claude Code and similar programs, so the AI works through the built-in Claude Code. The model list is taken from their site. Note: AgentRouter warns that people who use it for things other than programming may be charged double. The key is stored only on this computer.",
+  "AgentRouter ответил {0}": "AgentRouter answered {0}",
+  "{0}: дневная порция этой модели закончилась — подождите следующую раздачу или выберите другую модель": "{0}: today's allowance for this model has run out — wait for the next batch or choose another model",
+  "{0} (через Codex)": "{0} (via Codex)",
+  "для этой модели нужен Codex CLI: npm install -g @openai/codex": "this model needs the Codex CLI: npm install -g @openai/codex",
 };

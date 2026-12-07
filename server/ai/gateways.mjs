@@ -4,6 +4,7 @@
 import path from 'node:path';
 import { DATA_DIR, patchSettings, readSettings } from '../paths.mjs';
 import { claudeBinary, run as runClaude } from './claude.mjs';
+import { hasCodex, run as runCodex } from './codex.mjs';
 
 const MODELS_TTL = 60 * 60 * 1000;
 
@@ -21,7 +22,7 @@ function makeGateway(spec) {
     if (spec.fetchModels) {
       if (!cache.models || Date.now() - cache.at > MODELS_TTL) {
         try {
-          const fetched = await spec.fetchModels();
+          const fetched = await spec.fetchModels(baseUrl());
           if (fetched.length) cache = { at: Date.now(), models: fetched };
         } catch {
           /* нет сети — показываем запасной список */
@@ -33,7 +34,12 @@ function makeGateway(spec) {
     return custom && !list.some((m) => m.id === custom) ? [{ id: custom, title: `${custom} (своя)` }, ...list] : list;
   }
 
+  /** Через что пойдёт модель: Claude Code и Codex ведут разные журналы, разговор между ними не переносится */
+  const routeOf = (model) => (cache.models ?? spec.models).find((m) => m.id === model)?.route ?? 'claude';
+
   return {
+    sessionKey: (model) => routeOf(model),
+
     async status() {
       const k = key();
       return {
@@ -70,11 +76,11 @@ function makeGateway(spec) {
       if (!token) throw new Error(`не задан ключ ${spec.title} — его можно ввести в настройках AI`);
       const list = await models();
       const model = args.model || list[0]?.id || '';
-      return runClaude({
-        ...args,
-        model,
-        gateway: { title: spec.title, baseUrl: baseUrl(), token, configDir: path.join(DATA_DIR, 'gateways', spec.id) },
-      });
+      // модели только с форматом OpenAI идут через Codex, остальные — через Claude Code
+      const viaCodex = list.find((m) => m.id === model)?.route === 'codex';
+      const gateway = { title: spec.title, baseUrl: baseUrl(), token, configDir: path.join(DATA_DIR, 'gateways', viaCodex ? `${spec.id}-codex` : spec.id) };
+      if (viaCodex && !hasCodex()) throw new Error('для этой модели нужен Codex CLI: npm install -g @openai/codex');
+      return viaCodex ? runCodex({ ...args, model, gateway }) : runClaude({ ...args, model, gateway });
     },
   };
 }
@@ -123,6 +129,30 @@ export const openrouter = makeGateway({
   ],
 });
 
+/**
+ * Модели AgentRouter — с их открытой страницы цен (/api/pricing). Через Claude Code работают только модели
+ * с форматом Anthropic; остальные (например, только OpenAI-формат) в список не попадают.
+ */
+async function agentrouterModels(base) {
+  const r = await fetch(`${new URL(base).origin}/api/pricing`, { signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`AgentRouter ответил ${r.status}`);
+  const j = await r.json();
+  // модели, закрытые для обычной группы ключей (например, только для svip), не показываем — они всё равно не ответят
+  const groups = new Set(Object.keys(j.usable_group ?? { default: 1 }));
+  const codex = hasCodex();
+  const list = [];
+  for (const m of j.data ?? []) {
+    if (!m?.model_name) continue;
+    if (Array.isArray(m.enable_groups) && !m.enable_groups.some((g) => groups.has(g))) continue;
+    const types = m.supported_endpoint_types ?? [];
+    if (types.includes('anthropic')) list.push({ id: m.model_name, title: m.model_name, route: 'claude' });
+    else if (codex && types.some((t) => /^openai/.test(t))) list.push({ id: m.model_name, title: `${m.model_name} (через Codex)`, route: 'codex' });
+  }
+  const rank = (m) => (/claude/i.test(m.id) ? 0 : m.route === 'claude' ? 1 : 2);
+  list.sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
+  return list;
+}
+
 export const agentrouter = makeGateway({
   id: 'agentrouter',
   title: 'AgentRouter',
@@ -130,14 +160,10 @@ export const agentrouter = makeGateway({
   keyUrl: 'https://agentrouter.org/console/token',
   env: 'AGENTROUTER_API_KEY',
   baseUrl: 'https://agentrouter.org',
-  // список моделей у AgentRouter открыт только их «своим» программам, поэтому — известные модели и поле для своей
+  fetchModels: agentrouterModels,
+  // запасной список, если страница цен недоступна; набор моделей у AgentRouter часто меняется
   models: [
-    { id: 'claude-opus-4-8', title: 'Claude Opus 4.8' },
-    { id: 'claude-opus-4-7', title: 'Claude Opus 4.7' },
-    { id: 'claude-sonnet-4-5-20250929', title: 'Claude Sonnet 4.5' },
-    { id: 'glm-5.2', title: 'GLM 5.2' },
-    { id: 'glm-5.1', title: 'GLM 5.1' },
-    { id: 'kimi-k2.6', title: 'Kimi K2.6' },
-    { id: 'gpt-5.5', title: 'GPT-5.5' },
+    { id: 'deepseek-v4.1-flash', title: 'deepseek-v4.1-flash' },
+    { id: 'claude-opus-5-5', title: 'claude-opus-5-5' },
   ],
 });

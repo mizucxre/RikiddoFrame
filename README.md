@@ -16,7 +16,7 @@ The Windows installer is on the [Releases](https://github.com/mizucxre/RikiddoFr
 
 ## Status
 
-Version 0.2.0 — an early build made for personal use. Editing, export, captions, auto-reframe, noise removal, Shorts and the AI tools were tested on real files. Voice-over engines (and therefore dubbing and "video from a script" end to end), sign-in with a Claude account and the stock search with real keys have not been tested yet.
+Version 0.2.1 — an early build made for personal use. Editing, export, captions, auto-reframe, noise removal, Shorts and the AI tools were tested on real files. Voice-over engines (and therefore dubbing and "video from a script" end to end), sign-in with a Claude account and the stock search with real keys have not been tested yet.
 
 ## Features
 
@@ -131,7 +131,7 @@ The file `RikiddoFrame-Setup-<version>.exe` appears in the `release/` folder. A 
 | **ChatGPT** — account sign-in | The [Codex CLI](https://github.com/openai/codex) installed (`npm install -g @openai/codex`) and `codex login` done. | Your ChatGPT subscription |
 | **Claude API** | A key from the Claude Console. | Per token |
 | **OpenRouter** | A key from [openrouter.ai](https://openrouter.ai/settings/keys). Claude, GPT, Gemini, Grok, DeepSeek and other models; Claude models work best with the editor. | Per token, from your OpenRouter balance |
-| **AgentRouter** | A key from the [agentrouter.org](https://agentrouter.org/console/token) console. Which models you get depends on your account there. | Their pricing |
+| **AgentRouter** | A key from the [agentrouter.org](https://agentrouter.org/console/token) console. The model list comes from their site; models with the Claude format run through the bundled Claude Code, OpenAI-only models through the Codex CLI (install it first). AgentRouter warns that people who use it for things other than programming may be charged double. | Their pricing |
 
 > **About signing in with a Claude account.** It is meant for personal use: you work in the editor with your own subscription on your own computer. If you distribute a build to other people, Anthropic does not allow offering claude.ai sign-in in third-party products without its approval — the "Claude API" mode is the one for such users.
 

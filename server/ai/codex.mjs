@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { DATA_DIR, WORK_DIR, patchSettings, readSettings } from '../paths.mjs';
 import { SYSTEM_PROMPT } from './prompt.mjs';
+import { gatewayProblem } from './claude.mjs';
 
 let entry; // undefined — не искали
 
@@ -205,9 +206,27 @@ export async function generateImage(dir, prompt, { timeoutMs = 8 * 60 * 1000 } =
 /** Экономия токенов: без этих возможностей Codex каждый шаг запроса на несколько тысяч токенов легче */
 const LEAN = ['apps', 'plugins', 'remote_plugin', 'browser_use', 'browser_use_external', 'computer_use', 'multi_agent', 'goals', 'skill_search', 'tool_suggest', 'image_generation', 'sleep_tool', 'in_app_browser'].flatMap((f) => ['--disable', f]);
 
-export function run({ text, model, sessionId, mcpUrl, web, signal, emit }) {
+/**
+ * Codex через сторонний шлюз (AgentRouter) — для моделей, у которых есть только формат OpenAI.
+ * Свой CODEX_HOME: вход пользователя в ChatGPT и его история туда не попадают.
+ */
+function gatewayArgs(gateway) {
+  return [
+    '-c', 'model_provider="rikiddo_gateway"',
+    '-c', `model_providers.rikiddo_gateway.name="${gateway.title}"`,
+    '-c', `model_providers.rikiddo_gateway.base_url="${gateway.baseUrl.replace(/\/+$/, '')}/v1"`,
+    '-c', 'model_providers.rikiddo_gateway.env_key="RIKIDDO_GATEWAY_KEY"',
+    '-c', 'model_providers.rikiddo_gateway.wire_api="responses"',
+    '-c', 'model_providers.rikiddo_gateway.request_max_retries=2',
+    '-c', 'model_providers.rikiddo_gateway.stream_max_retries=2',
+  ];
+}
+
+export function run({ text, model, sessionId, mcpUrl, web, signal, emit, gateway }) {
   const c = findCodex();
   if (!c) return Promise.reject(new Error('Codex CLI не установлен'));
+  // поиск в интернете у Codex — серверный инструмент OpenAI, через шлюз он не работает
+  const webMode = web && !gateway ? 'live' : 'disabled';
   const args = [
     ...c.pre, 'exec', '--json', '--skip-git-repo-check', '-s', 'read-only', '-C', WORK_DIR,
     '-c', `mcp_servers.rikiddo.url="${mcpUrl}"`,
@@ -215,7 +234,8 @@ export function run({ text, model, sessionId, mcpUrl, web, signal, emit }) {
     // инструменты редактора не требуют подтверждения в Codex: опасные действия подтверждает сам редактор
     '-c', 'mcp_servers.rikiddo.default_tools_approval_mode="approve"',
     '-c', 'mcp_servers.rikiddo.startup_timeout_sec=30',
-    '-c', `web_search="${web ? 'live' : 'disabled'}"`,
+    '-c', `web_search="${webMode}"`,
+    ...(gateway ? gatewayArgs(gateway) : []),
     ...LEAN,
   ];
   if (model) args.push('-m', model);
@@ -225,7 +245,13 @@ export function run({ text, model, sessionId, mcpUrl, web, signal, emit }) {
   const prompt = sessionId ? text : `<instructions>\n${SYSTEM_PROMPT}\n\nДля работы с проектом используй только инструменты MCP-сервера rikiddo. Команды оболочки и файлы на диске не трогай.\n</instructions>\n\n${text}`;
 
   return new Promise((resolve, reject) => {
-    const child = spawn(c.cmd, args, { windowsHide: true, env: { ...process.env, ...(c.env ?? {}) } });
+    let env = { ...process.env, ...(c.env ?? {}) };
+    if (gateway) {
+      fs.mkdirSync(gateway.configDir, { recursive: true });
+      env = { ...env, CODEX_HOME: gateway.configDir, RIKIDDO_GATEWAY_KEY: gateway.token };
+      delete env.OPENAI_API_KEY;
+    }
+    const child = spawn(c.cmd, args, { windowsHide: true, env });
     let nextSession = sessionId;
     let usage;
     let failure = null;
@@ -243,9 +269,13 @@ export function run({ text, model, sessionId, mcpUrl, web, signal, emit }) {
         return;
       }
       if (ev.type === 'thread.started') nextSession = ev.thread_id;
-      else if (ev.type === 'turn.completed') usage = { input: ev.usage?.input_tokens, output: ev.usage?.output_tokens, cached: ev.usage?.cached_input_tokens };
+      else if (ev.type === 'turn.completed') {
+        usage = { input: ev.usage?.input_tokens, output: ev.usage?.output_tokens, cached: ev.usage?.cached_input_tokens };
+        // переподключения по дороге — не провал, если ход в итоге завершился
+        failure = null;
+      }
       else if (ev.type === 'turn.failed') failure = ev.error?.message || 'ход не удался';
-      else if (ev.type === 'error') failure = ev.message || failure;
+      else if (ev.type === 'error' && !/^Reconnecting/i.test(ev.message || '')) failure = ev.message || failure;
       else if (ev.type === 'item.started' || ev.type === 'item.completed') {
         const it = ev.item ?? {};
         const done = ev.type === 'item.completed';
@@ -287,7 +317,7 @@ export function run({ text, model, sessionId, mcpUrl, web, signal, emit }) {
       signal.removeEventListener('abort', onAbort);
       if (buf.trim()) handle(buf.trim());
       if (signal.aborted) return resolve({ sessionId: nextSession, usage, aborted: true });
-      if (failure) return reject(new Error(failure));
+      if (failure) return reject(new Error((gateway && gatewayProblem(gateway, failure)) || failure));
       if (code !== 0) return reject(new Error(stderr.trim().split('\n').slice(-2).join(' ') || `codex завершился с кодом ${code}`));
       resolve({ sessionId: nextSession, usage });
     });

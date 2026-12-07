@@ -19,7 +19,7 @@ const TOOL_TIMEOUT = 5 * 60 * 1000;
 
 let editor = null;
 const pending = new Map();
-const conv = { provider: null, sessionId: null, abort: null, sent: null };
+const conv = { provider: null, sessionId: null, abort: null, sent: null, key: null };
 
 export function setEditor(socket) {
   editor = socket;
@@ -70,7 +70,7 @@ export function callTool(name, args) {
 // ---------- MCP: по этой точке к инструментам подключаются Claude Code и Codex ----------
 
 function buildMcpServer() {
-  const server = new Server({ name: 'rikiddo', version: '0.2.0' }, { capabilities: { tools: {} } });
+  const server = new Server({ name: 'rikiddo', version: '0.2.1' }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.input_schema })),
   }));
@@ -118,6 +118,7 @@ export function reset() {
   conv.sessionId = null;
   conv.provider = null;
   conv.sent = null;
+  conv.key = null;
 }
 
 export function stop() {
@@ -132,8 +133,11 @@ export function chat({ provider, model, text, context, web, port }) {
   const p = PROVIDERS[provider];
   if (!p) throw Object.assign(new Error('неизвестный провайдер'), { status: 400 });
   if (conv.abort) throw Object.assign(new Error('ИИ ещё выполняет предыдущий запрос'), { status: 409 });
-  if (conv.provider !== provider) {
+  // у шлюзов модели могут идти разными путями (Claude Code или Codex) — при смене пути разговор начинается заново
+  const key = p.sessionKey?.(model) ?? null;
+  if (conv.provider !== provider || conv.key !== key) {
     conv.provider = provider;
+    conv.key = key;
     conv.sessionId = null;
     conv.sent = null;
   }
