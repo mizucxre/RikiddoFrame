@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d3a4c"/>
+      <stop offset="1" stop-color="#051722"/>
+    </linearGradient>
+    <linearGradient id="liquid" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4ff3dc"/>
+      <stop offset="0.55" stop-color="#2bbcf0"/>
+      <stop offset="1" stop-color="#2f7dff"/>
+    </linearGradient>
+    <linearGradient id="foam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b9fff4"/>
+      <stop offset="1" stop-color="#7fd8ff"/>
+    </linearGradient>
+    <clipPath id="frame">
+      <rect x="112" y="112" width="288" height="288" rx="58"/>
+    </clipPath>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#sea)"/>
+  <g clip-path="url(#frame)">
+    <rect x="112" y="112" width="288" height="288" fill="#082634"/>
+    <path d="M96 268 C150 222 196 222 256 262 S366 304 416 250 V416 H96 Z" fill="url(#liquid)"/>
+    <path d="M96 300 C160 268 206 280 262 306 S362 336 416 296 V416 H96 Z" fill="#1b6fe0" opacity="0.55"/>
+    <path d="M96 268 C150 222 196 222 256 262 S366 304 416 250" fill="none" stroke="url(#foam)" stroke-width="10" stroke-linecap="round" opacity="0.9"/>
+    <circle cx="318" cy="196" r="13" fill="#7ff5e6" opacity="0.9"/>
+    <circle cx="352" cy="164" r="7" fill="#7ff5e6" opacity="0.7"/>
+  </g>
+  <rect x="112" y="112" width="288" height="288" rx="58" fill="none" stroke="#eafcff" stroke-width="20"/>
+  <path d="M228 208 L300 256 L228 304 Z" fill="#f4feff" stroke="#f4feff" stroke-width="14" stroke-linejoin="round"/>
+</svg>

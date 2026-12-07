@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "rikiddoframe",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["server/index.mjs", "--dev"],
+      "port": 5177
+    }
+  ]
+}
