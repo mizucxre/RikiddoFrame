@@ -206,7 +206,7 @@ export type TemplateClip = Partial<Clip> & { type: ClipType; start: number; dura
 
 // ---------- ИИ ----------
 
-export type ProviderId = 'claude' | 'codex' | 'anthropic-api';
+export type ProviderId = 'claude' | 'codex' | 'anthropic-api' | 'openrouter' | 'agentrouter';
 
 export interface ProviderStatus {
   id: ProviderId;
@@ -216,6 +216,14 @@ export interface ProviderStatus {
   loggedIn: boolean;
   detail?: string;
   models: { id: string; title: string }[];
+  /** Вход по ключу (а не через аккаунт): ключ вводится прямо в редакторе */
+  auth?: 'account' | 'key';
+  /** Где получить ключ */
+  keyUrl?: string;
+  /** Для шлюзов: адрес сервера, адрес по умолчанию и своя модель */
+  baseUrl?: string;
+  defaultBaseUrl?: string;
+  customModel?: string;
 }
 
 export type ChatPart =

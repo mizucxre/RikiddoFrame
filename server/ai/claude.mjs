@@ -86,7 +86,43 @@ export function login() {
 
 const WEB_TOOLS = ['WebSearch', 'WebFetch'];
 
-export async function run({ text, model, sessionId, mcpUrl, web, signal, emit }) {
+/**
+ * Окружение Claude Code для работы через сторонний шлюз (OpenRouter, AgentRouter): свой адрес и ключ,
+ * отдельная папка настроек — чтобы вход пользователя в аккаунт Claude никогда не ушёл на чужой сервер.
+ */
+function gatewayEnv(gateway, model) {
+  const env = {};
+  for (const [k, v] of Object.entries(claudeEnv())) {
+    if (/^(ANTHROPIC_|CLAUDE_CODE_OAUTH_TOKEN$|CLAUDE_CONFIG_DIR$)/.test(k)) continue;
+    env[k] = v;
+  }
+  fs.mkdirSync(gateway.configDir, { recursive: true });
+  Object.assign(env, {
+    CLAUDE_CONFIG_DIR: gateway.configDir,
+    ANTHROPIC_BASE_URL: gateway.baseUrl,
+    ANTHROPIC_AUTH_TOKEN: gateway.token,
+    // пустая строка, а не отсутствие: иначе Claude Code может пойти за ключом к Anthropic
+    ANTHROPIC_API_KEY: '',
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    CLAUDE_CODE_MAX_RETRIES: '2',
+  });
+  // фоновые запросы Claude Code (краткие сводки и т. п.) идут той же моделью — других у шлюза может не быть
+  if (model) for (const k of ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL']) env[k] = model;
+  return env;
+}
+
+/** Понятное сообщение из ответа шлюза («нет канала для модели», «ключ не подошёл»…) */
+function gatewayProblem(gateway, text) {
+  const t = String(text || '');
+  if (/无可用渠道|no available channel|model.*not (found|available|exist)|No endpoints found/i.test(t)) return `модель недоступна у ${gateway.title} — выберите другую в настройках AI`;
+  if (/unauthorized client/i.test(t)) return `${gateway.title} не принял запрос от этой программы`;
+  if (/401|invalid.*key|unauthori[sz]ed|authentication/i.test(t)) return `ключ ${gateway.title} не подошёл — проверьте его в настройках AI`;
+  if (/402|insufficient|credit|balance|quota|余额/i.test(t)) return `на счёте ${gateway.title} закончились средства`;
+  if (/429|rate limit/i.test(t)) return `${gateway.title}: слишком много запросов — подождите немного`;
+  return '';
+}
+
+export async function run({ text, model, sessionId, mcpUrl, web, signal, emit, gateway }) {
   const { query } = await import('@anthropic-ai/claude-agent-sdk');
   const abort = new AbortController();
   const onAbort = () => abort.abort();
@@ -95,15 +131,16 @@ export async function run({ text, model, sessionId, mcpUrl, web, signal, emit })
   const options = {
     mcpServers: { rikiddo: { type: 'http', url: mcpUrl } },
     strictMcpConfig: true,
-    tools: web ? WEB_TOOLS : [],
-    allowedTools: ['mcp__rikiddo__*', ...(web ? WEB_TOOLS : [])],
+    // через шлюз поиск в интернете (серверный инструмент Anthropic) не работает — остаётся чтение страниц
+    tools: web ? (gateway ? ['WebFetch'] : WEB_TOOLS) : [],
+    allowedTools: ['mcp__rikiddo__*', ...(web ? (gateway ? ['WebFetch'] : WEB_TOOLS) : [])],
     permissionMode: 'dontAsk',
     settingSources: [],
     systemPrompt: SYSTEM_PROMPT,
     includePartialMessages: true,
     maxTurns: 100,
     cwd: WORK_DIR,
-    env: claudeEnv(),
+    env: gateway ? gatewayEnv(gateway, model) : claudeEnv(),
     abortController: abort,
     stderr: (d) => {
       stderrTail = (stderrTail + d).slice(-1500);
@@ -144,7 +181,8 @@ export async function run({ text, model, sessionId, mcpUrl, web, signal, emit })
           for (const b of content) if (b.type === 'tool_result') emit({ ev: 'tool_done', id: b.tool_use_id, error: Boolean(b.is_error) });
         }
       } else if (msg.type === 'result') {
-        usage = { input: msg.usage?.input_tokens, output: msg.usage?.output_tokens, cost: msg.total_cost_usd };
+        // цену Claude Code считает по тарифам Anthropic — для шлюзов она неверна, не показываем
+        usage = { input: msg.usage?.input_tokens, output: msg.usage?.output_tokens, cost: gateway ? undefined : msg.total_cost_usd };
         if (msg.subtype !== 'success') {
           const reason = msg.subtype === 'error_max_turns' ? 'слишком длинная цепочка действий — напишите «продолжай»' : (msg.errors ?? []).join('; ') || msg.subtype;
           throw new Error(reason);
@@ -154,6 +192,10 @@ export async function run({ text, model, sessionId, mcpUrl, web, signal, emit })
     }
   } catch (e) {
     if (signal.aborted) return { sessionId: nextSession, usage, aborted: true };
+    if (gateway) {
+      const plain = gatewayProblem(gateway, e.message);
+      throw new Error(plain || `${gateway.title}: ${e.message}`);
+    }
     const hint = /auth|login|credential|401|not logged/i.test(`${e.message} ${stderrTail}`) ? ' Похоже, нужно войти в аккаунт Claude заново.' : '';
     throw new Error(`${e.message}${hint}`);
   } finally {

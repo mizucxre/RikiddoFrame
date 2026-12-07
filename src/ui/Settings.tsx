@@ -13,7 +13,7 @@ import { REPO_URL, SHORTCUT_GROUPS, openRepo, revealDataDir } from '../commands'
 import { LoginCard } from './Chat';
 import { Select, Toggle } from './kit';
 import { LANGS, lang, setLang, td, tx, type Lang } from '../i18n';
-import type { ProviderId } from '../types';
+import type { ProviderId, ProviderStatus } from '../types';
 
 // ---------- данные с сервера ----------
 
@@ -200,10 +200,10 @@ function AiRows() {
   const model = useStore((s) => s.model);
   const web = useStore((s) => s.webAccess);
   const current = providers.find((p) => p.id === provider);
-  useEffect(() => void refreshProviders(), []);
+  useEffect(() => void refreshProviders(true), []);
   return (
     <>
-      <Row label={tx('Чьим аккаунтом пользоваться')} hint={current ? (current.loggedIn ? tx('Вход выполнен') : tx('Нужно войти — кнопка ниже')) : tx('Загрузка…')}>
+      <Row label={tx('Подключение AI')} hint={current ? (current.loggedIn ? `${td(current.hint)} · ${tx('подключено')}` : tx('Нужно войти или ввести ключ — ниже')) : tx('Загрузка…')}>
         <Select<ProviderId>
           value={provider}
           options={providers.length ? providers.map((p) => ({ value: p.id, label: `${td(p.title)}${p.loggedIn ? '' : tx(' — нет входа')}` })) : [{ value: provider, label: tx('Загрузка…') }]}
@@ -219,9 +219,10 @@ function AiRows() {
       {current && !current.loggedIn && (
         <div className="set-login"><LoginCard p={current} /></div>
       )}
+      {current && current.loggedIn && (current.auth === 'key' || current.id === 'anthropic-api') && <KeyRows p={current} />}
       {current && current.models.length > 1 && (
         <Row label={tx('Модель')} hint={tx('Более сильная модель лучше монтирует, но расходует больше лимита подписки.')}>
-          <Select value={model} options={current.models.map((m) => ({ value: m.id, label: m.title }))} onChange={(v) => { useStore.setState({ model: v }); saveSettings({ model: v }); }} />
+          <Select value={model} options={current.models.map((m) => ({ value: m.id, label: td(m.title) }))} onChange={(v) => { useStore.setState({ model: v }); saveSettings({ model: v }); }} />
         </Row>
       )}
       <Row label={tx('Доступ в интернет')} hint={tx('AI может искать и скачивать исходники: фоны, музыку, картинки.')}>
@@ -230,6 +231,67 @@ function AiRows() {
       <Row label={tx('Мой стиль')} hint={tx('Заметки о вашем вкусе, которые AI учитывает во всех проектах.')}>
         <button type="button" className="btn" onClick={() => useStore.setState({ dialog: 'style' })}>{tx('Открыть…')}</button>
       </Row>
+    </>
+  );
+}
+
+/** Для сервисов с входом по ключу: удалить ключ, задать свою модель и адрес сервера */
+function KeyRows({ p }: { p: ProviderStatus }) {
+  const [model, setModel] = useState(p.customModel ?? '');
+  const [url, setUrl] = useState(p.baseUrl ?? '');
+  useEffect(() => setModel(p.customModel ?? ''), [p.customModel]);
+  useEffect(() => setUrl(p.baseUrl ?? ''), [p.baseUrl]);
+  const send = async (body: Record<string, unknown>, done: string) => {
+    try {
+      await api('/api/ai/login', { body: { provider: p.id, ...body } });
+      await refreshProviders(true);
+      getState().toast(done, 'ok');
+    } catch (e) {
+      getState().toast((e as Error).message, 'error');
+    }
+  };
+  return (
+    <>
+      <Row label={tx('Ключ {0}', td(p.title))} hint={td(p.detail)}>
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => window.confirm(tx('Удалить ключ {0} с этого компьютера?', td(p.title))) && void send({ apiKey: '' }, tx('Ключ удалён'))}
+        >
+          {tx('Удалить ключ')}
+        </button>
+      </Row>
+      {p.defaultBaseUrl !== undefined && (
+        <>
+          <Row label={tx('Своя модель')} hint={tx('Точный идентификатор модели у сервиса — если её нет в списке. Она встанет первой.')} wide>
+            <div className="key-field two">
+              <input className="text-input mono" placeholder={p.id === 'openrouter' ? 'anthropic/claude-fable-5.2' : 'claude-opus-4-8'} value={model} onChange={(e) => setModel(e.target.value)} />
+              <button
+                type="button"
+                className="btn"
+                disabled={model.trim() === (p.customModel ?? '')}
+                onClick={() => {
+                  const id = model.trim();
+                  void send({ customModel: id }, id ? tx('Модель добавлена') : tx('Своя модель убрана')).then(() => {
+                    if (!id) return;
+                    useStore.setState({ model: id });
+                    saveSettings({ model: id });
+                  });
+                }}
+              >
+                {tx('Сохранить')}
+              </button>
+            </div>
+          </Row>
+          <Row label={tx('Адрес сервера')} hint={tx('Менять нужно, только если сервис сменил адрес. По умолчанию: {0}', p.defaultBaseUrl)} wide>
+            <div className="key-field two">
+              <input className="text-input mono" value={url} onChange={(e) => setUrl(e.target.value)} />
+              <button type="button" className="btn" disabled={url.trim() === (p.baseUrl ?? '')} onClick={() => void send({ baseUrl: url.trim() }, tx('Адрес сохранён'))}>{tx('Сохранить')}</button>
+              {p.baseUrl !== p.defaultBaseUrl && <button type="button" className="btn ghost" onClick={() => void send({ baseUrl: '' }, tx('Адрес сброшен'))}>{tx('По умолчанию')}</button>}
+            </div>
+          </Row>
+        </>
+      )}
     </>
   );
 }
@@ -390,7 +452,7 @@ const PAGES: Page[] = [
     id: 'ai',
     title: 'AI',
     icon: Sparkles,
-    groups: [{ entries: [{ id: 'ai', label: tx('Чьим аккаунтом пользоваться'), hint: `Claude ChatGPT ${tx('Модель')} ${tx('Доступ в интернет')} ${tx('Мой стиль')}`, node: () => <AiRows /> }] }],
+    groups: [{ entries: [{ id: 'ai', label: tx('Подключение AI'), hint: `Claude ChatGPT OpenRouter AgentRouter API ${tx('Модель')} ${tx('Своя модель')} ${tx('Доступ в интернет')} ${tx('Мой стиль')}`, node: () => <AiRows /> }] }],
   },
   {
     id: 'speech',

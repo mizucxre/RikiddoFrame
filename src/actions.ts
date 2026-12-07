@@ -39,13 +39,15 @@ export async function boot() {
   void refreshProviders();
 }
 
-export async function refreshProviders() {
+/** Обновить список провайдеров AI. keepChoice — не переключать на другой, даже если в выбранный не выполнен вход (окно настроек). */
+export async function refreshProviders(keepChoice = false) {
   try {
     const providers = await api<ProviderStatus[]>('/api/ai/providers');
     const st = getState();
     const current = providers.find((p) => p.id === st.provider);
     const patch: Record<string, unknown> = { providers };
     if (!current?.loggedIn) {
+      if (keepChoice) return void useStore.setState(patch);
       const ready = providers.find((p) => p.loggedIn);
       if (ready) {
         patch.provider = ready.id;

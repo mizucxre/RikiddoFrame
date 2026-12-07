@@ -346,7 +346,7 @@ export async function startServer({ port = 5177, dev = false } = {}) {
 
   function publicSettings() {
     // ключи наружу не отдаём — только признак, что они заданы
-    const { anthropicApiKey, openaiApiKey, elevenlabsApiKey, pexelsApiKey, pixabayApiKey, ...rest } = readSettings();
+    const { anthropicApiKey, openaiApiKey, elevenlabsApiKey, pexelsApiKey, pixabayApiKey, openrouterApiKey, agentrouterApiKey, ...rest } = readSettings();
     return {
       ...rest,
       hasOpenaiKey: Boolean(openaiApiKey), hasElevenlabsKey: Boolean(elevenlabsApiKey), hasAnthropicKey: Boolean(anthropicApiKey),

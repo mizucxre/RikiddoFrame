@@ -29,6 +29,7 @@ export async function status() {
     id: 'anthropic-api',
     title: 'Claude API',
     hint: 'По API-ключу из Claude Console — оплата по токенам',
+    auth: 'key',
     available: true,
     loggedIn: Boolean(key),
     detail: key ? `ключ …${key.slice(-4)}` : 'ключ не задан',

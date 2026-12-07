@@ -244,6 +244,7 @@ async function selfTest(dir) {
       return;
     }
     report.bridge = await mainWindow.webContents.executeJavaScript('window.rikiddo ? window.rikiddo.listSources().then((s) => s.length) : -1', true);
+    report.providers = await mainWindow.webContents.executeJavaScript("fetch('/api/ai/providers').then((r) => r.json()).then((l) => l.map((p) => p.id + (p.available ? '' : ' (недоступен)') + ': ' + p.models.length))", true);
     // строка заголовка: место под системные кнопки окна, меню «Файл» и окно настроек
     report.titlebar = await mainWindow.webContents.executeJavaScript(
       `(() => {

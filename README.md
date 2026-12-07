@@ -36,7 +36,7 @@ Version 0.2.0 — an early build made for personal use. Editing, export, caption
 - Saving the current frame as an image — for a cover.
 
 **Editing with AI**
-- Sign in with a **Claude** or **ChatGPT** account, or use a Claude API key.
+- Sign in with a **Claude** or **ChatGPT** account, or use a key for the Claude API, **OpenRouter** or **AgentRouter**.
 - The AI edits the project with the same operations you do: every change shows up on the timeline and can be reverted with one button.
 - It looks at frames of the result and of the footage, finds and cuts pauses, searches the web for material and downloads it into the project.
 - It writes **elements** — animations drawn by code: titles, lower thirds, counters, charts.
@@ -130,6 +130,8 @@ The file `RikiddoFrame-Setup-<version>.exe` appears in the `release/` folder. A 
 | **Claude** — account sign-in | A Claude Pro or Max subscription. The "Sign in with Claude" button opens the sign-in in a browser. | Your subscription |
 | **ChatGPT** — account sign-in | The [Codex CLI](https://github.com/openai/codex) installed (`npm install -g @openai/codex`) and `codex login` done. | Your ChatGPT subscription |
 | **Claude API** | A key from the Claude Console. | Per token |
+| **OpenRouter** | A key from [openrouter.ai](https://openrouter.ai/settings/keys). Claude, GPT, Gemini, Grok, DeepSeek and other models; Claude models work best with the editor. | Per token, from your OpenRouter balance |
+| **AgentRouter** | A key from the [agentrouter.org](https://agentrouter.org/console/token) console. Which models you get depends on your account there. | Their pricing |
 
 > **About signing in with a Claude account.** It is meant for personal use: you work in the editor with your own subscription on your own computer. If you distribute a build to other people, Anthropic does not allow offering claude.ai sign-in in third-party products without its approval — the "Claude API" mode is the one for such users.
 
@@ -164,7 +166,7 @@ The file `RikiddoFrame-Setup-<version>.exe` appears in the `release/` folder. A 
 ```
 electron/   desktop shell: window, screen recording, popped-out panel windows
 server/     local server: projects, media, ffmpeg, voice-over, AI
-  ai/       providers (Claude, ChatGPT, Claude API), tools, system prompt
+  ai/       providers (Claude, ChatGPT, Claude API, OpenRouter, AgentRouter), tools, system prompt
 src/        interface (React)
   state/    project model and editing operations — shared by the human and the AI
   engine/   preview, exact frame-by-frame render, export, code sandbox

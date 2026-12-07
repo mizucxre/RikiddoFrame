@@ -10,10 +10,11 @@ import { readGuide } from './knowledge.mjs';
 import * as claude from './claude.mjs';
 import * as codex from './codex.mjs';
 import * as anthropicApi from './anthropic.mjs';
+import { agentrouter, openrouter } from './gateways.mjs';
 
 export const MCP_SECRET = crypto.randomBytes(18).toString('hex');
 
-const PROVIDERS = { claude, codex, 'anthropic-api': anthropicApi };
+const PROVIDERS = { claude, codex, 'anthropic-api': anthropicApi, openrouter, agentrouter };
 const TOOL_TIMEOUT = 5 * 60 * 1000;
 
 let editor = null;
@@ -69,7 +70,7 @@ export function callTool(name, args) {
 // ---------- MCP: по этой точке к инструментам подключаются Claude Code и Codex ----------
 
 function buildMcpServer() {
-  const server = new Server({ name: 'rikiddo', version: '0.1.0' }, { capabilities: { tools: {} } });
+  const server = new Server({ name: 'rikiddo', version: '0.2.0' }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.input_schema })),
   }));

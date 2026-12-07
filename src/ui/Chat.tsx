@@ -118,6 +118,24 @@ function Message({ m, canRevert }: { m: ChatMessage; canRevert: boolean }) {
   );
 }
 
+const KEY_TEXT: Record<string, { title: string; about: string; placeholder: string }> = {
+  'anthropic-api': {
+    title: tx('Claude по API-ключу'),
+    about: tx('Ключ создаётся в Claude Console. Оплата идёт по токенам, отдельно от подписки. Ключ хранится только на этом компьютере.'),
+    placeholder: 'sk-ant-…',
+  },
+  openrouter: {
+    title: tx('OpenRouter по ключу'),
+    about: tx('Один ключ openrouter.ai — и доступны Claude, GPT, Gemini, Grok, DeepSeek и другие модели. Оплата по токенам на их сайте. Лучше всего с редактором работают модели Claude. Ключ хранится только на этом компьютере.'),
+    placeholder: 'sk-or-…',
+  },
+  agentrouter: {
+    title: tx('AgentRouter по ключу'),
+    about: tx('Ключ создаётся в консоли agentrouter.org. AgentRouter пускает только Claude Code и подобные программы, поэтому AI работает через встроенный Claude Code. Ключ хранится только на этом компьютере.'),
+    placeholder: 'sk-…',
+  },
+};
+
 export function LoginCard({ p }: { p: ProviderStatus }) {
   const [key, setKey] = useState('');
   const [waiting, setWaiting] = useState(false);
@@ -143,22 +161,33 @@ export function LoginCard({ p }: { p: ProviderStatus }) {
     }
   };
 
-  if (p.id === 'anthropic-api') {
+  if (p.id === 'anthropic-api' || p.auth === 'key') {
+    const text = KEY_TEXT[p.id] ?? KEY_TEXT['anthropic-api'];
     return (
       <form
         className="login-card"
         onSubmit={async (e) => {
           e.preventDefault();
-          await api('/api/ai/login', { body: { provider: p.id, apiKey: key } });
-          setKey('');
-          await refreshProviders();
+          try {
+            await api('/api/ai/login', { body: { provider: p.id, apiKey: key } });
+            setKey('');
+            await refreshProviders();
+          } catch (err) {
+            useStore.getState().toast((err as Error).message, 'error');
+          }
         }}
       >
         <KeyRound size={22} />
-        <h3>{tx('Claude по API-ключу')}</h3>
-        <p>{tx('Ключ создаётся в Claude Console. Оплата идёт по токенам, отдельно от подписки. Ключ хранится только на этом компьютере.')}</p>
-        <input className="text-input" type="password" autoComplete="off" placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value)} />
+        <h3>{text.title}</h3>
+        <p>{text.about}</p>
+        {!p.available && <p className="dim">{td(p.detail)}</p>}
+        <input className="text-input" type="password" autoComplete="off" placeholder={text.placeholder} value={key} onChange={(e) => setKey(e.target.value)} />
         <button type="submit" className="btn primary" disabled={!key.trim()}>{tx('Сохранить ключ')}</button>
+        {p.keyUrl && (
+          <button type="button" className="link-btn" onClick={() => void window.open(p.keyUrl, '_blank', 'noopener')}>
+            <KeyRound size={12} /> {tx('Где взять ключ')}
+          </button>
+        )}
       </form>
     );
   }
@@ -302,7 +331,7 @@ export function Chat() {
           onChange={pickProvider}
         />
         {current && current.models.length > 1 && (
-          <Select title={tx('Модель')} value={model} options={current.models.map((m) => ({ value: m.id, label: m.title }))} onChange={(v) => { useStore.setState({ model: v }); saveSettings({ model: v }); }} />
+          <Select title={tx('Модель')} value={model} options={current.models.map((m) => ({ value: m.id, label: td(m.title) }))} onChange={(v) => { useStore.setState({ model: v }); saveSettings({ model: v }); }} />
         )}
       </div>
 
